@@ -1,0 +1,334 @@
+// The story version of the budget game: a fixed run of scenes on the real calendar, each one
+// question with a few answers. Every answer is a change to the same engine state the full
+// game uses, so the numbers are the same. No UI here.
+import * as B from './engine.js';
+import { POLICIES, consolOf, planClosures, summarize } from './consolidate.js';
+import { money, int } from './format.js';
+
+const { YEARS, FY } = B;
+const sum = (a) => a.reduce((t, v) => t + v, 0);
+const fy = (y) => FY[YEARS[y]];
+const edit = (state, fn) => { const s = structuredClone(state); fn(s); return s; };
+const pct = (v) => `${Number.isInteger(v) ? v : v.toFixed(2)}%`;
+
+/** Where the story starts: the district's plan. Teachers follow students under the staffing
+ * formula, as they do at the district every fall. */
+export const start = () => ({ ...B.newState('district'), staffFollows: true });
+
+/** 'ok', 'low' (under the 1% minimum) or 'out' (money gone) at the end of year index y. */
+export const level = (result, y) => (result.available[y + 1] < 0 ? 'out' : result.available[y + 1] < result.standard[y + 1] ? 'low' : 'ok');
+
+/** What the county does with the budget adopted for year index y. */
+export function verdict(result, y) {
+	const now = level(result, y);
+	if (now === 'out') return 'over';
+	if (y === 2) return now === 'ok' ? 'win' : 'watch';
+	if (now === 'low' || level(result, y + 1) !== 'ok') return 'negative';
+	if (y === 0 && level(result, 2) !== 'ok') return 'qualified';
+	return 'positive';
+}
+
+/** Students each fall, 2026 to 2029, on the path the player chose. */
+export function students(data, state) {
+	const e = data.assumptions.enrollment_report.values, s = data.assumptions.enrollment_slides.values;
+	return state.enrollment === 'slides' ? s : [e[0], e[1], e[2], (e[2] * s[3]) / s[2]];
+}
+/** Estimated positions cut by the end of year index y: the plan's, the player's, closures'. */
+export const positionsCut = (data, state, result, y) =>
+	B.planPositions(data, state)[y] + sum(Object.values(result.cuts.fte[y])) + sum(Object.values(result.closures.fte[y]));
+
+const jobName = (data, j) => (j === 'central' ? 'central office staff' : j === 'police' ? 'school police' : data.jobs[j].label.toLowerCase());
+const consolNow = (state) => state.consol ?? { policy: ['students', 'students', 'students'], save: [0, null, 0], skip: [] };
+const withConsol = (state, y, fn) => edit(state, (s) => { s.consol = structuredClone(consolNow(state)); fn(s.consol); });
+function closing(data, schools, state, y) {
+	const year = planClosures(data, schools, state).years[y];
+	return { ...summarize(data, schools, state, year.picks), total: year.total, max: year.max };
+}
+const closeText = (c) => `${int(c.campuses)} campuses close. ${int(c.students)} students move, ${c.miles.toFixed(1)} miles on average.`;
+
+// --- The scenes ---------------------------------------------------------------------------
+
+function cola(y) {
+	const mon = ['JAN', String(2027 + y)];
+	return {
+		id: `cola${y}`, kind: 'choice', mon, y,
+		title: y ? `The state's budget for ${fy(y)}` : 'Sacramento writes its budget',
+		body: ({ data }) => {
+			const A = data.assumptions;
+			return y === 0 ? [
+				`Most of LAUSD's money comes from the state, which usually raises it each year for the cost of living. The district's forecast counts on ${pct(A.cola.values[0])} for ${fy(0)}.`,
+				`The state's Legislative Analyst estimates the formula calls for ${pct(A.lao_cola.value)}, and warns the state may only be able to pay for about three-quarters of that.`,
+				'The board doesn\'t control this. Pick the future you want to test.'
+			] : [
+				`It's January again, and the Governor has a new budget. The district's forecast counts on a ${pct(A.cola.values[1])} cost-of-living increase for ${fy(y)}.${y === 2 ? ' The district hasn\'t published a figure for this year, so the game carries the last one forward.' : ''}`,
+				'Nobody has published an estimate this far out. Pick the future you want to test.'
+			];
+		},
+		options: ({ data }) => {
+			const A = data.assumptions, base = A.cola.values[Math.min(y, 1)];
+			const opt = (id, v, title, text) => ({ id, title, text, tag: pct(v), apply: (s) => edit(s, (n) => (n.revenue.cola[y] = +(v - base).toFixed(2))) });
+			const part = A.lao_cola.value * A.lao_cola.share_funded;
+			return y === 0 ? [
+				opt('zero', 0, 'A bad year', 'The state has no money for an increase.'),
+				opt('district', base, 'What the district assumes', 'The cautious figure in the forecast.'),
+				opt('part', part, 'Three-quarters of the estimate', 'What the Legislative Analyst says ongoing state money might cover.'),
+				opt('full', A.lao_cola.value, 'The full estimate', 'The state pays everything the formula calls for.')
+			] : [
+				opt('zero', 0, 'A bad year', 'The state has no money for an increase.'),
+				opt('district', base, 'What the district assumes', 'The figure already in the forecast.'),
+				opt('good', 5, 'A good year', 'A bigger increase than the forecast counts on.')
+			];
+		}
+	};
+}
+
+function layoffs(y) {
+	return {
+		id: `layoffs${y}`, kind: 'choice', mon: ['MAR', String(2027 + y)], y,
+		title: 'Layoff notices are due March 15',
+		body: ({ data, state }) => {
+			const plan = B.planLayoffs(data, { ...state, rif: state.rif.map((v, i) => (i === y ? true : v)) }, y);
+			return [
+				`State law says anyone who might be laid off for ${fy(y)} has to be told by March 15. Miss the date, and those jobs stay for another year.`,
+				plan.amount > 0.5
+					? `The district's plan counts on ${money(plan.amount)} a year of new cuts that need notices. That's about ${int(plan.positions)} positions. Some are vacant, so fewer people would lose jobs.`
+					: `The district's plan has no new layoffs for ${fy(y)}. Any more are yours to add.`
+			];
+		},
+		options: ({ data, schools, state }) => {
+			const on = edit(state, (s) => { s.rif[y] = true; s.more[y] = 0; });
+			const plan = B.planLayoffs(data, on, y);
+			const max = B.maxMore(data, schools, on, y);
+			const top = Object.entries(plan.jobs).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([j]) => jobName(data, j)).join(', ');
+			const more = (id, v, title) => {
+				const s = edit(on, (n) => (n.more[y] = v));
+				const list = B.run(data, schools, s).cuts.list.filter((c) => c.auto && c.year === YEARS[y]);
+				const n = sum(list.map((c) => c.applied)), teachers = list.find((c) => c.job === 'teachers')?.applied ?? 0;
+				return {
+					id, title, tag: `${money(plan.amount + v)} a year`, apply: () => s,
+					text: `${plan.amount > 0.5 ? 'The plan, plus' : 'Cut'} ${money(v)} a year${plan.amount > 0.5 ? ' more' : ''}: about ${int(n)} ${plan.amount > 0.5 ? 'more ' : ''}positions, ${int(teachers)} of them teachers. That is ${id === 'max' ? 'as deep as' : 'half of what'} union contracts and staffing rules allow.`
+				};
+			};
+			const out = [{
+				id: 'none', title: plan.amount > 0.5 ? 'Send no notices' : 'No new layoffs', tag: plan.amount > 0.5 ? 'Nobody laid off' : 'No change',
+				text: plan.amount > 0.5 ? `Nobody is laid off for ${fy(y)}. The plan loses ${money(plan.amount)} a year.` : 'Leave staffing where it is.',
+				apply: () => edit(on, (s) => (s.rif[y] = plan.amount <= 0.5))
+			}];
+			if (plan.amount > 0.5) out.push({ id: 'plan', title: "Approve the district's plan", tag: `${money(plan.amount)} a year`, text: `About ${int(plan.positions)} positions. The largest groups: ${top}.`, apply: () => on });
+			if (max >= 20) out.push(more('half', Math.round(max / 2), 'Cut deeper'), more('max', max, 'Cut as deep as contracts allow'));
+			return out;
+		}
+	};
+}
+
+function closures(y) {
+	const TARGETS = [30, 60, 120];
+	const room = (ctx) => closing(ctx.data, ctx.schools, withConsol(ctx.state, y, (c) => (c.save[y] = 0)), y).max;
+	const fall = 2027 + y;
+	return [{
+		id: `close${y}`, kind: 'choice', mon: ['MAY', String(fall)], y,
+		title: `Which schools open in fall ${fall}?`,
+		skip: (ctx) => room(ctx) < TARGETS[0] - 5,
+		body: ({ data }) => {
+			const C = data.assumptions.capacity;
+			return [
+				y === 0
+					? `LAUSD has room for far more students than it has: state reviewers counted ${int(C.seats)} seats for ${int(C.students)} students. Closing a campus saves its principal, office staff, custodians and utility bills. Teachers move with their students, so they save nothing.`
+					: 'Another spring, another look at half-empty campuses. Closing one saves its principal, office staff, custodians and utility bills.',
+				y === 0 ? "The district's plan counts on $30M a year from closures starting in 2028-29. It names no schools." : `Schools you close now are empty in fall ${fall}.`,
+				'Schools already near full stay open, and nobody is sent more than two miles.'
+			];
+		},
+		options: (ctx) => {
+			const { data, schools, state } = ctx;
+			const max = room(ctx);
+			// Until the player closes a school, the plan's own closure dollars stay as they are.
+			const planned = y === 1 ? consolOf(data, state).save[1] : 0;
+			return [
+				{
+					id: 'none', title: 'Close none', tag: planned ? `Lose ${money(planned)} a year` : 'No change',
+					text: `Every campus opens in fall ${fall}.${planned ? ` The ${money(planned)} a year the plan counts on from closures doesn't happen.` : ''}`,
+					apply: () => (y === 0 && !state.consol ? state : withConsol(state, y, (c) => (c.save[y] = 0)))
+				},
+				...TARGETS.filter((t) => t <= max + 5).map((t) => {
+					const s = withConsol(state, y, (c) => (c.save[y] = t));
+					const c = closing(data, schools, s, y);
+					return { id: `t${t}`, title: `Save about ${money(t)} a year`, tag: `${int(c.campuses)} campuses`, text: closeText(c), apply: () => s };
+				})
+			];
+		}
+	}, {
+		id: `policy${y}`, kind: 'choice', mon: ['MAY', String(fall)], y,
+		title: 'Which campuses go first?',
+		skip: ({ state }) => !(state.consol?.save[y] > 0),
+		body: () => ['The same savings can come from very different schools. Choose the rule for picking them.'],
+		options: ({ data, schools, state }) => Object.entries(POLICIES).map(([id, p]) => {
+			const s = withConsol(state, y, (c) => (c.policy[y] = id));
+			const c = closing(data, schools, s, y);
+			return { id, title: p.label, tag: `${int(c.campuses)} campuses`, text: `${closeText(c)} Saves ${money(c.total)} a year.`, apply: () => s };
+		})
+	}, {
+		id: `leave${y}`, kind: 'choice', mon: ['MAY', String(fall)], y,
+		title: 'Will those families stay?',
+		skip: ({ state, picks }) => !(state.consol?.save[y] > 0) || [0, 1, 2].some((i) => i < y && picks[`leave${i}`]),
+		body: ({ data }) => [
+			'Students at a closed school get a seat at another LAUSD school nearby. Some families choose a charter, a private school or another district instead, and the state money for those students goes with them.',
+			`Nobody publishes a rate for LAUSD. A Stanford study of California closures found that spending and revenue per student fell by about the same amount, $${data.assumptions.closure_study.per_pupil}. So this one is your guess.`
+		],
+		options: ({ state }) => [[0, 'Everyone stays', 'Every student shows up at the new school.'], [5, 'A few leave', 'One student in 20 leaves the district.'], [15, 'Many leave', 'About one student in seven leaves the district.']]
+			.map(([v, title, text]) => ({ id: `p${v}`, title, text, tag: `${v}% leave`, apply: () => edit(state, (s) => (s.sites.leave = v)) }))
+	}];
+}
+
+const adopt = (y) => ({ id: `adopt${y}`, kind: 'verdict', mon: ['JUN', String(2027 + y)], y, title: `The board adopts the ${fy(y)} budget` });
+const count = (y) => ({ id: `count${y}`, kind: 'beat', mon: ['SEP', String(2027 + y)], y, title: y ? 'Another first day of school' : 'First day of school' });
+
+export const SCENES = [
+	{
+		id: 'families', kind: 'choice', mon: ['DEC', '2026'], y: 0,
+		title: 'First: will families keep coming?',
+		body: ({ data }) => {
+			const e = data.assumptions.enrollment_report.values, s = data.assumptions.enrollment_slides.values;
+			return [
+				`Money follows students. LAUSD has ${int(e[0])} this year, and fewer every year.`,
+				`The budget assumes ${int(e[2])} students in 2028-29. The district's own newer forecast says ${int(s[2])}.`,
+				'The board doesn\'t control this either. Pick the future you want to test.'
+			];
+		},
+		options: ({ data, state }) => {
+			const e = data.assumptions.enrollment_report.values, s = data.assumptions.enrollment_slides.values;
+			return [
+				{ id: 'budget', title: 'As the budget assumes', tag: `${int(e[2])} in 2028-29`, text: `${int(e[1])} students next fall, then ${int(e[2])}.`, apply: () => edit(state, (n) => (n.enrollment = 'report')) },
+				{ id: 'newer', title: 'As the newer forecast says', tag: `${int(s[2])} in 2028-29`, text: `${int(s[1])} next fall, then ${int(s[2])}. Fewer students means fewer teachers right away. State money drops later, because the state pays on a three-year average.`, apply: () => edit(state, (n) => (n.enrollment = 'slides')) }
+			];
+		}
+	},
+	cola(0), layoffs(0), ...closures(0),
+	{
+		id: 'cra', kind: 'choice', mon: ['JUN', '2027'], y: 0,
+		title: 'One more vote: the redevelopment money',
+		body: ({ data }) => {
+			const line = data.plan.find((l) => l.id === 'cra').amounts, f = data.cra_funds;
+			return [
+				`The plan pays for ${money(line[1])} of building maintenance in 2027-28 from a redevelopment fund. That frees up the same amount in the main budget.`,
+				`It's one-time money, and the board hasn't voted on it. The district's own slides show the fund holding ${money(f.on_hand + f.per_year)} by then.`
+			];
+		},
+		options: ({ data, state }) => {
+			const line = data.plan.find((l) => l.id === 'cra').amounts, f = data.cra_funds, cash = f.on_hand + f.per_year;
+			const set = (v) => () => edit(state, (s) => (v ? (s.plan.cra = v) : delete s.plan.cra));
+			return [
+				{ id: 'full', title: 'Use all of it', tag: money(line[1]), text: `Count on the full ${money(line[1])}, which is ${money(line[1] - cash)} more than the fund is forecast to hold.`, apply: set(null) },
+				{ id: 'cash', title: 'Use what is there', tag: money(cash), text: `Count on ${money(cash)} in 2027-28 and ${money(f.per_year)} the year after.`, apply: set([cash, f.per_year]) },
+				{ id: 'none', title: 'Leave it alone', tag: '$0', text: 'Keep the fund for buildings. The main budget pays for maintenance.', apply: set([0, 0]) }
+			];
+		}
+	},
+	adopt(0), count(0),
+	{
+		id: 'furlough', kind: 'choice', mon: ['OCT', '2027'], y: 1,
+		title: 'At the bargaining table: unpaid days',
+		body: ({ data }) => [
+			`The plan counts on five unpaid days off for every employee in 2028-29. Each day saves ${money(data.assumptions.furlough_day.value)}.`,
+			'The unions haven\'t agreed. They already said no for 2027-28.',
+			'You choose the deal. Getting the other side to sign is the hard part, and the game can\'t tell you the odds.'
+		],
+		options: ({ data, state }) => [[0, 'No unpaid days'], [5, 'Five days, as planned'], [10, 'Ten days']].map(([d, title]) => ({
+			id: `d${d}`, title, tag: d ? `${money(d * data.assumptions.furlough_day.value)} a year` : 'No pay cut',
+			text: d ? `Every employee takes ${d} unpaid days a year, starting in 2028-29.` : `Pay stays whole. The plan loses ${money(5 * data.assumptions.furlough_day.value)} a year.`,
+			apply: () => edit(state, (s) => (s.furlough.days = [0, d]))
+		}))
+	},
+	{
+		id: 'premium', kind: 'choice', mon: ['OCT', '2027'], y: 1,
+		title: 'At the bargaining table: health insurance',
+		body: ({ data }) => [`The plan also counts on employees paying ${money(data.plan.find((l) => l.id === 'health').amounts[2])} a year more toward their health premiums, starting in 2028-29. That isn't agreed either.`],
+		options: ({ data, state }) => {
+			const v = data.plan.find((l) => l.id === 'health').amounts[2];
+			return [
+				{ id: 'no', title: 'The district keeps paying', tag: 'No change', text: `Employees pay what they pay now. The plan loses ${money(v)} a year.`, apply: () => edit(state, (s) => (s.plan.health = [0, 0])) },
+				{ id: 'yes', title: 'Employees pay more, as planned', tag: `${money(v)} a year`, text: 'The unions agree to the higher share.', apply: () => edit(state, (s) => delete s.plan.health) }
+			];
+		}
+	},
+	{
+		id: 'classsize', kind: 'choice', mon: ['OCT', '2027'], y: 1,
+		title: 'At the bargaining table: class sizes',
+		body: ({ data }) => {
+			const c = data.class_size;
+			return [
+				`Class sizes are in the teachers' contract: ${c.k3} students a teacher through third grade, ${c.g46} in grades 4 to 8, about ${Math.round(c.g912)} in high school.`,
+				'Bigger classes need fewer teachers. Changing the numbers means the union agrees to reopen its contract.'
+			];
+		},
+		options: ({ data, schools, state }) => {
+			const s = edit(state, (n) => { n.unlock = true; n.classSize = { k3: 2, g46: 2, g68: 2, g912: 2, year: 1 }; });
+			const cut = B.run(data, schools, s).cuts.list.filter((c) => c.band);
+			return [
+				{ id: 'keep', title: 'Keep class sizes', tag: 'No change', text: 'The contract stands.', apply: () => edit(state, (n) => (n.classSize = B.newState().classSize)) },
+				{ id: 'two', title: 'Two more students a class', tag: `${money(sum(cut.map((c) => c.saved)))} a year`, text: `In every grade, starting in 2028-29. About ${int(sum(cut.map((c) => c.applied)))} fewer teachers, newest first.`, apply: () => s }
+			];
+		}
+	},
+	cola(1), layoffs(1),
+	{
+		id: 'parcel', kind: 'choice', mon: ['APR', '2028'], y: 1,
+		title: 'Ask the voters?',
+		body: ({ data }) => {
+			const P = data.assumptions.parcel_tax;
+			return [
+				`A parcel tax would bring in new money, and it takes two-thirds of voters. In 2019 LAUSD asked for ${P.cents} cents per square foot of building, about ${money(P.yield)} a year. ${P.yes_pct.toFixed(1)}% voted yes.`,
+				'You choose whether to ask, and whether to count on winning.'
+			];
+		},
+		options: ({ data, state }) => {
+			const P = data.assumptions.parcel_tax;
+			return [
+				{ id: 'no', title: "Don't ask", tag: 'No change', text: 'No tax goes on the ballot.', apply: () => edit(state, (s) => (s.revenue.parcel = 0)) },
+				{ id: 'yes', title: 'Ask, and count on a yes', tag: `${money(P.yield)} a year`, text: `Two-thirds of voters approve ${P.cents} cents per square foot, starting in 2028-29.`, apply: () => edit(state, (s) => (s.revenue.parcel = P.cents)) }
+			];
+		}
+	},
+	...closures(1), adopt(1), count(1),
+	cola(2), layoffs(2), ...closures(2), adopt(2)
+];
+
+/** Play the picks in order. Returns the scenes reached, each with the state before and
+ * after it, up to and including the first question without an answer. A game-over verdict
+ * ends the run. */
+export function trace(data, schools, picks) {
+	const steps = [];
+	let state = start();
+	for (const scene of SCENES) {
+		const ctx = { data, schools, state, picks };
+		if (scene.skip?.(ctx)) continue;
+		const step = { scene, before: state, after: state };
+		steps.push(step);
+		if (scene.kind === 'verdict') {
+			step.verdict = verdict(B.run(data, schools, state), scene.y);
+			if (step.verdict === 'over') break;
+		}
+		if (scene.kind !== 'choice') continue;
+		step.options = scene.options(ctx);
+		step.pick = step.options.find((o) => o.id === picks[scene.id]) ?? null;
+		if (!step.pick) break;
+		state = step.after = step.pick.apply(state);
+	}
+	return steps;
+}
+
+/** Things outside the board's control that the finished plan depends on. */
+export function countsOn(data, state, result) {
+	const A = data.assumptions, out = [];
+	state.revenue.cola.forEach((v, y) => { if (v > 0.005) out.push(`The state paying a ${pct(A.cola.values[Math.min(y, 1)] + v)} cost-of-living increase in ${fy(y)}, more than the district assumes`); });
+	if (state.furlough.days[1] > 0) out.push(`Unions agreeing to ${state.furlough.days[1]} unpaid days a year`);
+	const health = data.plan.find((l) => l.id === 'health');
+	if (B.planAmounts(health, state)[1] > 0) out.push(`Unions agreeing to pay ${money(B.planAmounts(health, state)[1])} a year more for health insurance`);
+	if (Object.values(state.classSize).some((v, i) => i < 4 && v > 0)) out.push('The teachers union reopening its contract to raise class sizes');
+	if (state.revenue.parcel > 0) out.push('Two-thirds of voters approving a parcel tax');
+	const cra = B.planAmounts(data.plan.find((l) => l.id === 'cra'), state);
+	if (cra[0] > 0) out.push(`The board voting to spend ${money(cra[0])} of one-time redevelopment money${cra[0] > data.cra_funds.on_hand + data.cra_funds.per_year ? ', more than the fund is forecast to hold' : ''}`);
+	if (state.enrollment === 'report') out.push("Enrollment matching the budget's forecast, which is higher than the district's newer one");
+	if (result.closures.rows.length && !state.sites.leave) out.push('Every student from a closed school staying in LAUSD');
+	return out;
+}

@@ -101,6 +101,19 @@
 <h3>Where the sources disagree</h3>
 <ul>{#each conflicts as c}<li>{c}</li>{/each}</ul>
 
+<h3>The story version</h3>
+<p>The <a href="/lausd/budget/story">story version</a> asks one question at a time and uses the same engine and data as the full game. It differs in these ways.</p>
+<ul>
+	<li><b>Game over.</b> Each June the story checks the budget just adopted. If that budget year would end with less than nothing in reserves, the story ends. A district in that position needs an emergency state loan. When the loan is more than twice the recommended reserve, the county superintendent takes over the board's powers and appoints an administrator, and the board becomes advisory (<a href={b.sources.ec41326.url}>41326</a>). The story stops at zero whatever the size of the loan. That line is the story's rule.</li>
+	<li><b>County steps in.</b> If the budget year ends below the 1% minimum, or the next year fails, the story shows the county's powers after a negative certification: it can impose budget revisions and stay or rescind board actions (<a href={b.sources.ec42127_6.url}>42127.6</a>). If only the third year fails, it shows a qualified certification (<a href={b.sources.ec42131.url}>42131</a>). In practice the county superintendent chooses which of these steps to take.</li>
+	<li><b>The state.</b> Each January the player picks that year's cost-of-living increase. For 2027-28 the choices are 0%, the district's {A.cola.values[0].toFixed(2)}%, three-quarters of the Legislative Analyst's {A.lao_cola.value}%, and all of it. For later years nobody has published an estimate, so the choices are 0%, the district's {A.cola.values[1].toFixed(2)}% and 5%. The 0% and 5% figures are the story's own.</li>
+	<li><b>Families.</b> The player picks the budget's enrollment forecast or the district's newer, lower one. With the lower one, teaching positions fall with enrollment under the staffing formula, and state funding falls later through the three-year average. When the player first closes schools, they pick how many of the moved students leave the district: none, 5% or 15%. Those rates are the story's own. Nothing published gives a rate for LAUSD. Layoffs, larger classes and unpaid days don't change enrollment in the story, because we found no measured basis for a number.</li>
+	<li><b>Deals and votes.</b> Unpaid days, health premiums, larger classes and a parcel tax need unions or voters to agree. The player chooses the outcome, and the ending lists everything the plan counts on that the board can't decide alone.</li>
+	<li><b>Layoffs.</b> Cuts beyond the district's plan stop at what contracts and staffing rules allow, as in the full game with contracts locked. Decisions are made at the March 15 scene for each year, so there is no separate count of notices.</li>
+	<li><b>Class size.</b> The one choice is two more students per class in every grade from 2028-29.</li>
+	<li><b>Closures.</b> The player picks a yearly savings target ($30M, $60M or $120M) and one of the full game's five policies. All other closure settings are the full game's defaults.</li>
+</ul>
+
 <h3>Rules the game follows</h3>
 <ul>
 	<li>Preliminary layoff notices are due March 15 (<a href={b.sources.ec44949.url}>44949</a>) and final ones before May 15, newest employees first (<a href={b.sources.ec44955.url}>44955</a>). If funding per student rises less than 2%, the law allows layoffs until August 15 (<a href={b.sources.ec44955_5.url}>44955.5</a>).</li>

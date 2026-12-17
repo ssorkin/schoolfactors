@@ -72,6 +72,12 @@ sources:
   ec42131:
     title: Education Code 42131 (positive, qualified, negative certification)
     url: https://california.public.law/codes/education_code_section_42131
+  ec42127_6:
+    title: Education Code 42127.6 (what the county does after a qualified or negative certification)
+    url: https://california.public.law/codes/education_code_section_42127.6
+  ec41326:
+    title: Education Code 41326 (emergency state loan, administrator, advisory board)
+    url: https://california.public.law/codes/education_code_section_41326
   ec17462:
     title: Education Code 17462 (use of proceeds from surplus property)
     url: https://california.public.law/codes/education_code_section_17462

@@ -201,6 +201,8 @@
 	California requires a school district to show it can pay its bills this year and for two more. LAUSD's December 2026 report says it can't: with every planned cut in place, it ends 2028-29 {money(-data.baseline.unrestricted.unassigned[2])} short, and 2029-30 {money(-data.baseline.next_year.unassigned)} short. Change the plan and see if you can close the gap.
 </p>
 
+<p class="story"><a href="/lausd/budget/story"><b>New here? Play the story version →</b></a> One question at a time, about ten minutes.</p>
+
 <div class="start">
 	<div role="group" aria-label="Mode"><button class:on={!!play} onclick={() => setMode(true)}>Turn by turn</button><button class:on={!play} onclick={() => setMode(false)}>Sandbox</button></div>
 	<div role="group" aria-label="Starting point"><button class:on={game.start === 'district'} onclick={() => begin('district', !!play)}>Start from the district's plan</button><button class:on={game.start === 'none'} onclick={() => begin('none', !!play)}>Start with no plan</button></div>
@@ -361,6 +363,7 @@
 </section>
 
 <style>
+	.story { background: #fdf3d2; border: 1px solid #ecd58a; border-radius: 8px; padding: 0.5rem 0.8rem; max-width: 48rem; }
 	.lede, #panel > p { max-width: 48rem; }
 	h2 { margin-top: 0; }
 	button { font: inherit; font-size: 0.88rem; border: 1px solid #b0552f; background: #b0552f; color: #fff; border-radius: 7px; padding: 0.35rem 0.8rem; cursor: pointer; }
