@@ -97,7 +97,7 @@
 {:else if step === 'where'}
 	{#if schools.length}<CutsMap {schools} cuts={spots} {year} />{:else}<p>Loading schools…</p>{/if}
 {:else}
-<h4>{winter ? `Layoffs for ${year}` : `Final layoffs for ${year}`}</h4>
+<h4>{winter ? `Cuts for ${year}` : `Final cuts for ${year}`}</h4>
 {#if !schools.length}<p>Loading schools…</p>{:else}
 <CostCut {data} {schools} bind:game {result} {y} cap={ceiling} reopened={game.unlock} />
 {/if}

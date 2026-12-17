@@ -292,6 +292,13 @@ test('rejecting the plan layoffs loses only that year\'s new savings', () => {
 	near(B.planPositions(data, s)[0], v.positions + 101 * seni, 1e-6);
 });
 
+test('a higher cost-of-living increase also raises special education aid, and lasts', () => {
+	const r = go((s) => (s.revenue.cola = [4.58, 0, 0]));
+	const d = (id) => r.effects.find((e) => e.id === id).d;
+	near(d('cola_sped')[0], (0.0458 / 1.033) * 488.9, 0.2);
+	assert.ok(d('cola')[1] > 200 && d('cola_sped')[2] > 20);
+});
+
 test('LCFF parts add to the report, and COLA skips the part that gets none', () => {
 	const total = (i) => { const p = B.lcffParts(data, i); return p.perAda + p.charter + p.transport + p.tiig; };
 	near(total(0), data.baseline.unrestricted.lcff[1], 0.2);
@@ -414,4 +421,23 @@ test('locking the contracts again clears what the lock protects', () => {
 	assert.equal(r.cuts.list.length, 0);
 	near(B.planLayoffs(data, s, 0).amount, 0);
 	assert.ok(B.decode(B.encode({ ...fresh(), cuts: [{ job: 'health', fund: 'gf_unres', scope: { type: 'district' }, save: 5, year: 2028 }] })).unlock);
+});
+
+test('every dollar in a year of plan cuts is accounted for', () => {
+	for (const y of [0, 1]) {
+		const v = B.planLayoffs(data, fresh(), y);
+		near(Object.values(v.dollars).reduce((a, b) => a + b, 0), v.amount, 0.1);
+	}
+	for (const [id, parts] of Object.entries(data.plan_dollars)) near(Object.values(parts).reduce((a, b) => a + b, 0), 1, 0.001, id);
+	assert.ok(data.plan_dollars.seni2.nonstaff > 0.15 && data.plan_dollars.seni2.nonstaff < 0.2);
+});
+test('extra cuts take overtime, supplies and contracts before jobs, up to the limit', () => {
+	const cap = B.nonstaffLimit(data);
+	const small = B.run(data, schools, { ...fresh(), more: [20, 0, 0] });
+	near(small.cuts.d[0], 20);
+	assert.equal(small.cuts.layoffs[0], 0);
+	const two = B.run(data, schools, { ...fresh(), more: [20, 100, 0] });
+	const non = two.cuts.list.filter((c) => c.job === 'nonstaff').reduce((a, c) => a + c.saved, 0);
+	near(non, cap, 0.01);
+	near(two.cuts.d[1], 120, 0.5);
 });

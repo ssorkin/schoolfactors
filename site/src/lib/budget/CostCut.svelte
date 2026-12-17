@@ -16,6 +16,10 @@
 		aides: 'Extra aides bought by schools. Transitional kindergarten aides stay.',
 		teacher_assistants: 'Mostly bought by schools with SENI.',
 		central: "The district hasn't said which jobs.",
+		nonstaff: 'Overtime, supplies, contracts and unassigned money. No positions close.',
+		unexplained: "The district's $25M norm cut is worth more than the jobs we can count.",
+		not_repeated: "By this year the plan saves all of SENI's $500M, which leaves nothing for the supervision money.",
+		added_back: 'The board set aside $20M for campus supervision.',
 		police: "Estimated at the central office's average cost."
 	};
 	let year = $derived(FY[YEARS[y]]);
@@ -28,23 +32,27 @@
 	let need = $derived(Math.ceil(neededFrom(result, y)));
 	let vote = $derived(planLayoffs(data, game, y));
 	let mine = $derived(result.cuts.list.filter((c) => c.auto && c.year === YEARS[y]));
-	let label = (id) => data.jobs[id]?.label ?? (id === 'police' ? 'School police' : 'Central office');
+	const OTHER = { nonstaff: 'Not staff', unexplained: 'Not explained', added_back: 'Put back for supervision', not_repeated: 'Supervision money ends' };
+	let label = (id) => OTHER[id] ?? data.jobs[id]?.label ?? (id === 'police' ? 'School police' : 'Central office');
 	function set(v) { game.more[y] = Math.max(0, Math.min(most, Math.round(v))) - district; }
 	let rows = $derived.by(() => {
 		const cut = { ...(game.rif[y] ? vote.jobs : {}) };
 		for (const c of mine) cut[c.job] = (cut[c.job] ?? 0) + c.applied;
+		const money = { ...(game.rif[y] ? vote.dollars : {}) };
+		for (const c of mine) money[c.job] = (money[c.job] ?? 0) + c.saved;
 		const staff = result.cuts.staff;
-		const ids = new Set([...Object.keys(cut), ...Object.keys(data.normed_jobs)]);
+		const ids = new Set([...Object.keys(cut), ...Object.keys(money), ...Object.keys(data.normed_jobs)]);
 		return [...ids].map((id) => {
 			const add = data.required_positions[id]?.[y] ?? 0;
 			// Norm Day already took some teachers this fall, so they are not in "now".
 			const fall = id === 'teachers' ? data.teaching.fall_drop : 0;
-			const have = id === 'police' ? null : y ? staff[y - 1][id]?.left : staff[0][id]?.start - fall;
+			const have = id === 'police' || id in OTHER ? null : y ? staff[y - 1][id]?.left : staff[0][id]?.start - fall;
 			const norm = (staff[y][id]?.byNorm ?? 0) - (y ? (staff[y - 1][id]?.byNorm ?? 0) : fall);
-			return { id, label: label(id), have, n: cut[id] ?? 0, add, norm };
-		}).filter((r) => r.n >= 0.5 || r.norm >= 0.5).sort((a, b) => b.n - a.n);
+			return { id, label: label(id), have, n: cut[id] ?? 0, add, norm, save: money[id] ?? 0, staff: !(id in OTHER) };
+		}).filter((r) => r.n >= 0.5 || r.norm >= 0.5 || Math.abs(r.save) >= 0.5).sort((a, b) => b.staff - a.staff || b.n - a.n || b.save - a.save);
 	});
 	let closed = $derived(rows.reduce((t, r) => t + r.n, 0));
+	let saved = $derived(rows.reduce((t, r) => t + r.save, 0));
 	let normed = $derived(rows.reduce((t, r) => t + r.norm, 0));
 	let added = $derived(rows.reduce((t, r) => t + r.add, 0));
 	// The last step of the SENI cut adopted in 2025 also closes positions, outside this number.
@@ -52,7 +60,7 @@
 </script>
 
 <div class="lever">
-	<label for="cut-{y}">Cost cut from layoffs, {year}</label>
+	<label for="cut-{y}">Cost cut, {year}</label>
 	<div class="row">
 		<input id="cut-{y}" type="range" min="0" max={Math.max(most, 1)} step="1" {value} disabled={disabled || !most} oninput={(e) => set(+e.currentTarget.value)} />
 		<span>$<Num {value} step={5} label="Cost cut in {year}, $ millions a year" {disabled} live={set} done={set} />M a year</span>
@@ -66,25 +74,25 @@
 	{#if need && cap == null && !disabled}
 		<p class="say">
 			{#if value + need <= most}Cutting {money(need)} more would close the gap. <button type="button" onclick={() => set(value + need)}>Cut that much</button>
-			{:else}Closing the gap with layoffs alone would take {money(need)} more. {value < most ? `Contracts leave room for ${money(most - value)}.` : 'Contracts leave no more room.'} The rest has to come from somewhere else. {#if value < most}<button type="button" onclick={() => set(most)}>Cut to the limit</button>{/if}{/if}
+			{:else}Closing the gap with these cuts alone would take {money(need)} more. {value < most ? `Contracts leave room for ${money(most - value)}.` : 'Contracts leave no more room.'} The rest has to come from somewhere else. {#if value < most}<button type="button" onclick={() => set(most)}>Cut to the limit</button>{/if}{/if}
 		</p>
 	{/if}
 </div>
 
-{#if closed >= 0.5 || normed >= 0.5}
+{#if rows.length}
 	<details open>
 		<summary>Where it lands: about {int(closed)} positions</summary>
 		<div class="scroll"><table>
-			<thead><tr><th>Job</th><th class="n now">Positions now</th><th class="n">Gone with falling enrollment</th><th class="n">Cut here</th><th class="n">Added by new rules</th><th class="n">Net loss</th></tr></thead>
+			<thead><tr><th>Job</th><th class="n now">Positions now</th><th class="n">Gone with falling enrollment</th><th class="n">Cut here</th><th class="n">Added by new rules</th><th class="n net">Net loss</th><th class="n">Saves, $M</th></tr></thead>
 			<tbody>
 				{#each rows as r (r.id)}
-					<tr><th scope="row">{r.label}<small>{WHY[r.id] ?? ''}</small></th><td class="n now">{r.have == null ? '—' : int(r.have)}</td><td class="n">{r.norm >= 0.5 ? int(r.norm) : '—'}</td><td class="n">{int(r.n)}{#if r.have}<small>{Math.round((100 * r.n) / r.have)}%</small>{/if}</td><td class="n">{r.add ? `+${int(r.add)}` : '—'}</td><td class="n"><b>{int(r.n + r.norm - r.add)}</b></td></tr>
+					<tr><th scope="row">{r.label}<small>{WHY[r.id] ?? ''}</small></th><td class="n now">{r.have == null ? '—' : int(r.have)}</td><td class="n">{r.norm >= 0.5 ? int(r.norm) : '—'}</td><td class="n">{r.staff ? int(r.n) : '—'}{#if r.have}<small>{Math.round((100 * r.n) / r.have)}%</small>{/if}</td><td class="n">{r.add ? `+${int(r.add)}` : '—'}</td><td class="n net"><b>{r.staff ? int(r.n + r.norm - r.add) : '—'}</b></td><td class="n">{r.save < -0.5 ? '−' : ''}{int(Math.abs(r.save))}</td></tr>
 				{/each}
-				<tr class="sum"><th scope="row">Total</th><td class="now"></td><td class="n">{int(normed)}</td><td class="n">{int(closed)}</td><td class="n">{added ? `+${int(added)}` : '—'}</td><td class="n">{int(closed + normed - added)}</td></tr>
+				<tr class="sum"><th scope="row">Total</th><td class="now"></td><td class="n">{int(normed)}</td><td class="n">{int(closed)}</td><td class="n">{added ? `+${int(added)}` : '—'}</td><td class="n net">{int(closed + normed - added)}</td><td class="n">{int(saved)}</td></tr>
 			</tbody>
 		</table></div>
 		{#if normed >= 0.5}<p class="note"><b>Gone with falling enrollment:</b> smaller schools get fewer teachers and office staff under the district's own formulas. We believe the district's forecast already counts these savings, so they don't help close the gap.</p>{/if}
-		<p class="note">This is our estimate; the district hasn't published a list by job. {reopened ? 'This lever' : 'It'} never cuts teachers below what contract class sizes need across the district, or required counselors, nurses, secondary school librarians or transitional kindergarten aides. Beyond the district's plan, jobs with no contract minimum we could find, like custodians and office staff, lose at most a quarter of their standard staffing. Every school keeps a principal.</p>
+		<p class="note">This is our estimate; the district hasn't published a list by job. {reopened ? 'This lever' : 'It'} never cuts teachers below what contract class sizes need across the district, or required counselors, nurses, secondary school librarians or transitional kindergarten aides. Beyond the district's plan, cuts start with a quarter of schools' overtime, supplies and contracts. After that, jobs with no contract minimum we could find, like custodians and office staff, lose at most a quarter of their standard staffing. Every school keeps a principal.</p>
 		<p class="note">Closed positions are not the same as people laid off. Some are vacant, and people with more seniority can move into other jobs. The game assumes the district's forecast already pays for the added positions.{#if earlier > 0.5}{' '}The last part of a SENI cut adopted in 2025 closes about {int(earlier)} more positions. It is in the game's totals but not in this number.{/if} <a href="/lausd/budget/method">How we estimate this</a></p>
 	</details>
 {/if}
@@ -109,5 +117,5 @@
 	.sum > * { font-weight: 700; border-top: 1px solid #b9b2a5; }
 	small { display: block; color: #6f6a61; font-size: 0.76rem; font-weight: 400; }
 	a { color: #1c5cab; }
-	@media (max-width: 560px) { th small, .now { display: none; } table { font-size: 0.8rem; } thead th { font-size: 0.72rem; } }
+	@media (max-width: 560px) { th small, .now, .net { display: none; } table { font-size: 0.8rem; } thead th { font-size: 0.72rem; } }
 </style>

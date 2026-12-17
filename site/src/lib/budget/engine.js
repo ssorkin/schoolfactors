@@ -82,11 +82,19 @@ export function planLayoffs(data, state, y) {
 		.filter((l) => l.amount > 0.05)
 		.map((l) => {
 			const dollars = gross(data, l.id, l.before + l.amount) - gross(data, l.id, l.before);
-			return { ...l, jobs: Object.entries(l.per).map(([job, per]) => [job, dollars * per]), positions: dollars * sum(Object.values(l.per)) };
+			return { ...l, jobs: Object.entries(l.per).map(([job, per]) => [job, dollars * per]), positions: dollars * sum(Object.values(l.per)), gross: dollars };
 		});
+	// Where the dollars go. They add to the year's amount: cuts by job, money that pays no
+	// position, and the supervision money the board added back.
+	const dollars = {};
+	for (const l of lines) for (const [k, share] of Object.entries(data.plan_dollars[l.id])) dollars[k] = (dollars[k] ?? 0) + l.gross * share;
+	const back = sum(lines.map((l) => l.gross - l.amount));
+	if (back > 0.05) dollars.added_back = -back;
+	// Once the plan saves all of SENI, nothing is left to pay for that supervision.
+	if (back < -0.05) dollars.not_repeated = -back;
 	const jobs = {};
 	for (const l of lines) for (const [job, n] of l.jobs) jobs[job] = (jobs[job] ?? 0) + n;
-	return { lines, jobs, amount: sum(lines.map((l) => l.amount)), positions: sum(lines.map((l) => l.positions)) };
+	return { lines, jobs, dollars, amount: sum(lines.map((l) => l.amount)), positions: sum(lines.map((l) => l.positions)) };
 }
 /** Savings beyond 2026-27 from each plan line that closes positions: the ones that need a
  * vote, plus the rest of the SENI cut adopted in 2025, which the district doesn't mark. */
@@ -384,6 +392,9 @@ export function floorFor(data, job, gone = 0) {
 	return { table: left, floor: left * (1 - data.staffing_rules.open_job_limit), contract: false };
 }
 
+/** The most the lever takes from schools' overtime, supplies and contracts ($M a year). */
+export const nonstaffLimit = (data) => data.staffing_rules.nonstaff_limit * sum(Object.values(data.school_nonstaff));
+
 /** Spread $M of cuts over the jobs contracts leave open: [[job, positions], …]. Positions
  * above the staffing tables go first, then jobs down to their floors, each in proportion
  * to what it has to give. Room is measured after all of the plan's cuts, in every year, so
@@ -547,7 +558,16 @@ function cutEffects(data, schools, state, closures) {
 	};
 	YEARS.forEach((year, y) => {
 		manual.filter((c) => c.year === year).forEach(apply);
-		if (state.more[y] > 0) allowedCuts(data, schools, state, state.more[y], (job) => used[`${job}:gf_unres`] ?? 0, plan, y, teachersOut).forEach(([job, n]) => apply({ job, fund: 'gf_unres', scope: { type: 'district' }, year, fte: n, auto: true }));
+		if (state.more[y] <= 0) return;
+		// Overtime, supplies and contracts at schools go before any job, and need no notice.
+		const loose = Math.min(state.more[y], nonstaffLimit(data) - (used.nonstaff ?? 0));
+		if (loose > 1e-6) {
+			used.nonstaff = (used.nonstaff ?? 0) + loose;
+			for (let i = y; i < 3; i++) d[i] += loose;
+			list.push({ job: 'nonstaff', fund: 'gf_unres', scope: { type: 'district' }, year, auto: true, applied: 0, laid: 0, quiet: 0, blocked: 0, capped: false, saved: loose });
+		}
+		const rest = state.more[y] - Math.max(0, loose);
+		if (rest > 1e-6) allowedCuts(data, schools, state, rest, (job) => used[`${job}:gf_unres`] ?? 0, plan, y, teachersOut).forEach(([job, n]) => apply({ job, fund: 'gf_unres', scope: { type: 'district' }, year, fte: n, auto: true }));
 	});
 	// Who is left in each unrestricted job after the plan, closures and these cuts
 	const staff = YEARS.map((_, i) => Object.fromEntries([...Object.keys(data.jobs).filter((j) => data.jobs[j].funds.gf_unres), 'central'].map((job) => {
@@ -641,6 +661,8 @@ export function run(data, schools, state) {
 		const p = lcffParts(data, i);
 		return (r.cola - 1) * (p.perAda + p.charter + p.transport);
 	}), { spending: false, auth: 'state' });
+	push('cola_sped', 'revenue', 'Cost-of-living adjustment on special education aid', rates.map((r, i) =>
+		((r.cola - 1) * A.sped_rate.values[Math.min(i, 1)] * A.funded_ada.values[Math.min(i + 1, 2)]) / 1e6), { spending: false, auth: 'state' });
 	push('base', 'revenue', 'Increase to base funding', rates.map((r, i) => {
 		const p = lcffParts(data, i);
 		return (r.base - 1) * r.cola * (p.perAda + p.charter);
@@ -799,7 +821,7 @@ export function cutsBySchool(data, schools, state, result, y) {
 	]);
 	spread('own', 'Your layoffs', result.cuts.list.filter((c) => c.job !== 'central' && c.year <= YEARS[y]).map((c) => ({
 		v: c.saved,
-		weight: c.fund === 'sped' ? (s) => s.sped_fte : staffed(c.job),
+		weight: c.job === 'nonstaff' ? (s) => s.enr28 : c.fund === 'sped' ? (s) => s.sped_fte : staffed(c.job),
 		only: c.scope.type === 'school' ? (s) => s.id === c.scope.key : c.scope.type === 'region' ? (s) => s.region === c.scope.key : undefined
 	})));
 	spread('closures', 'School closures', result.closures.rows.filter((r) => r.year <= YEARS[y]).map((r) => ({ v: 1, weight: () => 1, only: (s) => s.id === r.id })));

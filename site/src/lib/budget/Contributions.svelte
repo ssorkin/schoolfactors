@@ -39,7 +39,7 @@
 	tbody tr { border-bottom: 1px solid #f0eadf; }
 	small { display: block; color: #6f6a61; }
 	.bar { width: 42%; }
-	.track { position: relative; height: 16px; }
+	.track { position: relative; height: 16px; margin-right: 2.6rem; }
 	.fill { position: absolute; top: 2px; height: 12px; background: #2a78d6; border-radius: 0 4px 4px 0; }
 	.fill.down { background: #b0552f; border-radius: 4px 0 0 4px; }
 	.num { position: absolute; top: -2px; padding: 0 5px; font-weight: 600; white-space: nowrap; }

@@ -250,3 +250,6 @@ staffing_rules:
   # Our assumption, not a rule: the most the game takes from a job that has no contract
   # minimum we could find, as a share of what the staffing tables provide.
   open_job_limit: 0.25
+  # Also ours: the most the game takes from schools' overtime, supplies and contracts. Some
+  # of it, like substitutes and pay differentials, is required, and budgets don't split it.
+  nonstaff_limit: 0.25

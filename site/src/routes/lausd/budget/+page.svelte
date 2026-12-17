@@ -12,6 +12,7 @@
 	import Layoffs from '$lib/budget/Layoffs.svelte';
 	import TurnPanel from '$lib/budget/TurnPanel.svelte';
 	import Closures from '$lib/budget/Closures.svelte';
+	import ColaChoice from '$lib/budget/ColaChoice.svelte';
 	import CutsMap from '$lib/budget/CutsMap.svelte';
 
 	let { data: page } = $props();
@@ -110,6 +111,13 @@
 	const P = (v) => `${v > 0 ? '+' : ''}${v}%`;
 
 	// Forecast check: measure each row alone against the current game with that row off.
+	// Money by the end of 2028-29 from the 2027-28 choice alone, other choices unchanged.
+	let colaEffect = $derived.by(() => {
+		if (!game.revenue.cola[0]) return 0;
+		const s = $state.snapshot(effective);
+		s.revenue.cola = [0, s.revenue.cola[1], s.revenue.cola[2]];
+		return result.unassigned[2] - B.run(data, schools, s).unassigned[2];
+	});
 	let spedGap = $derived.by(() => {
 		const d = result.effects.find((e) => e.id === 'sped_cost')?.d ?? [0, 0, 0];
 		return [d[0] + d[1], d[0] + d[1] + d[2]];
@@ -214,6 +222,7 @@
 	</dl>
 </section>
 {#if game.sped.use}<p class="expect">We expect special education to cost the general fund {money(-spedGap[0])} more than the district assumes by the end of 2028-29, and {money(-spedGap[1])} more by the end of 2029-30. Your plan starts with that included. <button class="link" onclick={() => go('check')}>Why, and how to change it</button></p>{/if}
+<ColaChoice {data} bind:game effect={colaEffect} disabled={!open.includes(0)} />
 {#if result.pass.every(Boolean) && result.annual2030 < -100}<p class="flag">You pass, but you still spend {money(-result.annual2030)} more than you take in during 2029-30. The gap returns after that.</p>{/if}
 
 {#if play}

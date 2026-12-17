@@ -326,6 +326,11 @@ def plan_positions(cur: dict, schools: list[dict]) -> dict[str, dict[str, float]
         df.filter((pl.col("fund") == "bsap_heet") & pl.col("line").is_in(promised))["budget"].sum()
         / df.filter((pl.col("fund") == "bsap_heet") & (pl.col("line") == "total"))["budget"].sum()
     )
+    s = df.filter(pl.col("fund") == "seni")
+    teacher_share = (
+        s.filter(pl.col("line") == "teachers")["budget"].sum()
+        / s.filter(pl.col("line") == "total")["budget"].sum()
+    )
     norm_cut = next(line["amounts"][1] for line in cur["plan"] if line["id"] == "norm")
     c = cur["assumptions"]["central_position"]
     central = round(c["positions"] / c["savings"], 3)
@@ -335,7 +340,9 @@ def plan_positions(cur: dict, schools: list[dict]) -> dict[str, dict[str, float]
         "bsap": {j: round(v / open_share, 4) for j, v in bsap.items() if j not in promised},
         "heet": bsap,
         "norm": {j: round(n / norm_cut, 4) for j, n in norm_closures(schools, cur).items()},
-        "charter_grant": {j: v for j, v in seni.items() if j != "teachers"},
+        "charter_grant": {
+            j: round(v / (1 - teacher_share), 4) for j, v in seni.items() if j != "teachers"
+        },
         "central_positions": {"central": central},
         "police": {"police": central},
     }
@@ -344,6 +351,46 @@ def plan_positions(cur: dict, schools: list[dict]) -> dict[str, dict[str, float]
         raise ValueError(f"layoff plan lines without a position estimate: {need ^ set(out)}")
     # Cutting past the district's amount would reach the promised positions too.
     return out | {"bsapmore": bsap}
+
+
+def plan_dollars(cur: dict) -> dict[str, dict[str, float]]:
+    """Where each $1 of a plan line goes, by job, with the part that pays no position.
+
+    `nonstaff` is overtime, supplies, contracts and money not yet assigned. `unexplained` is
+    the part of the norm cut the positions we can count don't add up to.
+    """
+    df = _table("school_budget")
+    cost = {
+        (f, j): b / n
+        for f, j, b, n in df.group_by("fund", "line")
+        .agg(pl.col("budget").sum(), pl.col("fte").sum())
+        .iter_rows()
+        if n
+    }
+    fund = {
+        "seni1": "seni", "seni2": "seni", "charter_grant": "seni", "bsap": "bsap_heet",
+        "heet": "bsap_heet", "bsapmore": "bsap_heet", "norm": "gf_unres",
+    }
+    out = {}
+    for line, jobs in cur["plan_positions"].items():
+        if line not in fund:
+            out[line] = dict.fromkeys(jobs, 1.0)  # priced at the district's own figure
+            continue
+        row = {j: round(n * cost[(fund[line], j)] / 1e6, 4) for j, n in jobs.items()}
+        rest = round(1 - sum(row.values()), 4)
+        if rest < 0:
+            raise ValueError(f"{line}: positions cost more than the cut ({rest})")
+        out[line] = row | {"unexplained" if line == "norm" else "nonstaff": rest}
+    return out
+
+
+def school_nonstaff() -> dict[str, float]:
+    """Unrestricted school money that pays for no position, $M."""
+    df = _table("school_budget").filter(pl.col("fund") == "gf_unres")
+    return {
+        k: round(df.filter(pl.col("line") == k)["budget"].sum() / 1e6, 1)
+        for k in ("supplemental", "materials", "contracts")
+    }
 
 
 def _norm(table: list, n: float) -> float:
@@ -721,6 +768,8 @@ def export_lausd_budget() -> None:
     cur |= {"jobs": pools(), "norms": norms, "teaching": teaching(norms)}
     cur["teacher_steps"] = teacher_steps()
     cur["plan_positions"] = plan_positions(cur, schools)
+    cur["plan_dollars"] = plan_dollars(cur)
+    cur["school_nonstaff"] = school_nonstaff()
     cur["floors"] = staffing_floors(schools, cur)
     cur["normed_jobs"] = normed_jobs(schools, cur)
     cur["special_education"] = special_education(cur)
