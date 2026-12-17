@@ -120,6 +120,19 @@ baseline:
 assumptions:
   cola: {values: [3.30, 3.09], source: report, page: "16-17"}
   funded_ada: {values: [365078.30, 353220.96, 341589.78], source: report, page: "14-17"}
+  # LCFF split by school type. Non-charter ADA includes nonpublic and county programs.
+  # 2029-30 ADA is derived, not published: the non-charter three-year average drops 2025-26
+  # and adds 2028-29 (report p. 62 norm enrollment at this year's 344,341 / 371,623 ratio of
+  # attendance to enrollment); charters follow the slides' 4.4% enrollment decline.
+  lcff_parts:
+    years: [2027, 2028, 2029, 2030]
+    non_charter: {revenue: [6078.7, 6060.8, 6025.6], ada: [331417.72, 320084.09, 308994.67, 302238]}
+    charter: {revenue: [474.0, 481.6, 487.1], ada: [33660.58, 33136.87, 32595.11, 31160]}
+    source: report
+    page: "14, 62"
+  # Parts of non-charter LCFF that do not move with attendance. TIIG also gets no COLA;
+  # bus funding does.
+  lcff_fixed: {tiig: 460.4, transport: 86.8, source: adopted, page: "PDF p. 46"}
   p2_ada: {values: [344341.42, 336494.67, 325174.18], source: report, page: "14-17"}
   enrollment_report: {values: [371623, 363211, 351022], source: report, page: "62", note: norm and affiliated charter enrollment; 2026-27 is the actual count on slide 23}
   enrollment_slides: {values: [371623, 355941, 340280, 325307], source: slides, page: "23"}

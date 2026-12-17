@@ -194,3 +194,43 @@ test('teacher layoffs go up the salary steps and end at the average', () => {
 	const two = go((s) => s.cuts.push(n(2000, 2028), n(2000, 2029)));
 	near(one.cuts.d?.[2] ?? one.unassigned[3] - one.unassigned[2], two.cuts.d?.[2] ?? two.unassigned[3] - two.unassigned[2], 0.01, 'splitting a cut costs the same');
 });
+
+test('a turn: planned cuts set the notices, and spring layoffs cannot exceed them', () => {
+	const at = ['clerical', 'gf_unres', { type: 'district' }, 2028];
+	const s = B.newState();
+	assert.deepEqual(B.noticesFor(data, schools, s, 0, 10), {});
+	s.cuts = B.withCut(s.cuts, ...at, 101);
+	assert.equal(B.cutAt(s.cuts, ...at), 101);
+	const sent = B.noticesFor(data, schools, s, 0, 10);
+	assert.deepEqual(sent, { clerical: 112 });
+	s.notices = [sent, null, null];
+	s.cuts = B.withCut(s.cuts, ...at, 200);
+	assert.equal(s.cuts.length, 1);
+	const r = B.run(data, schools, s);
+	near(r.cuts.layoffs[0], 112);
+	near(r.cuts.list[0].blocked, 88);
+	assert.equal(B.withCut(s.cuts, ...at, 0).length, 0);
+});
+
+test('LCFF parts add to the report, and COLA skips the part that gets none', () => {
+	const total = (i) => { const p = B.lcffParts(data, i); return p.perAda + p.charter + p.transport + p.tiig; };
+	near(total(0), data.baseline.unrestricted.lcff[1], 0.2);
+	near(total(1), data.baseline.unrestricted.lcff[2], 0.2);
+	const d = go((s) => (s.revenue.cola = [1, 0, 0])).effects.find((e) => e.id === 'cola').d;
+	near(d[0], (0.01 / 1.033) * (data.baseline.unrestricted.lcff[1] - data.assumptions.lcff_fixed.tiig), 0.1);
+});
+
+test('the district projection follows from its own ADA and COLA, with TIIG held flat', () => {
+	// Carry 2027-28 forward one year by rule; the report's 2028-29 figure should come out.
+	const { non_charter: N } = data.assumptions.lcff_parts;
+	const { tiig, transport } = data.assumptions.lcff_fixed;
+	const up = 1 + data.assumptions.cola.values[1] / 100;
+	const need = (u) => 1 + 0.2 * u + 0.65 * (u - 0.55); // supplemental and concentration grants
+	const ruled = tiig + transport * up + (N.revenue[1] - tiig - transport) * up * (N.ada[2] / N.ada[1]) * (need(0.8633) / need(0.8663));
+	near(ruled, N.revenue[2], 5);
+});
+
+test('a higher COLA makes each lost student cost more', () => {
+	const lost = (cola) => go((s) => { s.enrollment = 'slides'; s.revenue.cola = [cola, 0, 0]; }).effects.find((e) => e.id === 'enroll').d[2];
+	near(lost(5) / lost(0), 1.083 / 1.033, 1e-6);
+});

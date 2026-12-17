@@ -150,18 +150,52 @@ export function layoffRatio(data, before, n) {
 	return area / (b - a);
 }
 
-/** LCFF change ($M by year) from a change in attendance (students a day, 2026-27…2029-30).
- * Non-charter funding uses the average of the three prior years, which is the greatest of
- * the three legal options while enrollment falls; affiliated charters use the current year. */
-export function lcffFromAda(data, dAda, charterShare = charterShareOf(data)) {
+/** State formula funding (LCFF) in each game year, in the parts that behave differently:
+ * `perAda` non-charter and `charter` move with attendance and the cost-of-living adjustment,
+ * `transport` with the adjustment only, `tiig` with neither. The first two years are the
+ * district's projection, which already counts falling attendance. 2029-30 carries 2028-29
+ * forward with lower attendance and the same adjustment. */
+export function lcffParts(data, i) {
+	const { non_charter: N, charter: C } = data.assumptions.lcff_parts;
+	const { tiig, transport } = data.assumptions.lcff_fixed;
+	const k = Math.min(i + 1, 2);
+	const p = { perAda: N.revenue[k] - tiig - transport, charter: C.revenue[k], transport, tiig, ada: N.ada[i + 1], charterAda: C.ada[i + 1] };
+	if (i === 2) {
+		const up = 1 + data.assumptions.cola.values[1] / 100;
+		p.perAda *= (up * N.ada[3]) / N.ada[2];
+		p.charter *= (up * C.ada[3]) / C.ada[2];
+		p.transport *= up;
+	}
+	return p;
+}
+const lcff = (data, i) => { const p = lcffParts(data, i); return p.perAda + p.charter + p.transport + p.tiig; };
+
+/** Player's changes to the cost-of-living adjustment and base funding, as multipliers. */
+export function lcffRates(data, revenue) {
+	const A = data.assumptions.cola.values;
+	let cola = 1, base = 1;
 	return YEARS.map((_, i) => {
-		const lag = [i, i - 1, i - 2].reduce((t, j) => t + (j >= 0 ? dAda[j] : 0), 0) / 3;
-		return (rate(data, i) * ((1 - charterShare) * lag + charterShare * dAda[i + 1])) / 1e6;
+		const was = A[Math.min(i, 1)]; // no 2029-30 figure is published
+		cola *= (1 + (was + revenue.cola[i]) / 100) / (1 + was / 100);
+		base *= 1 + revenue.base[i] / 100;
+		return { cola, base };
 	});
 }
+
+/** LCFF change ($M by year) from a change in attendance (students a day, 2026-27…2029-30),
+ * at the rates the player set. Non-charter funding uses the average of the three prior
+ * years, the greatest of the three legal options while enrollment falls; affiliated
+ * charters use the current year. */
+export function lcffFromAda(data, dAda, charterShare = charterShareOf(), rates = null) {
+	return YEARS.map((_, i) => {
+		const p = lcffParts(data, i);
+		const lag = [i, i - 1, i - 2].reduce((t, j) => t + (j >= 0 ? dAda[j] : 0), 0) / 3;
+		const up = rates ? rates[i].cola * rates[i].base : 1;
+		return up * ((p.perAda / p.ada) * (1 - charterShare) * lag + (p.charter / p.charterAda) * charterShare * dAda[i + 1]);
+	});
+}
+const perStudentRate = (data) => { const p = lcffParts(data, 1); return (p.perAda * 1e6) / p.ada; };
 export const charterShareOf = () => 36106 / (335517 + 36106); // report p. 62, 2026-27
-const lcff = (data, i) => data.baseline.unrestricted.lcff[Math.min(i + 1, 2)];
-const rate = (data, i) => (lcff(data, i) * 1e6) / data.assumptions.funded_ada.values[Math.min(i + 1, 2)];
 
 export function closureEffects(data, schools, state) {
 	const byId = new Map(schools.map((s) => [s.id, s]));
@@ -392,26 +426,25 @@ export function run(data, schools, state) {
 	const S = A.enrollment_slides.values;
 	const reportPath = [E[0], E[1], E[2], (E[2] * S[3]) / S[2]]; // 2029-30: the slides' rate of decline
 	const path = state.enrollment === 'slides' ? S : reportPath;
+	const rates = lcffRates(data, state.revenue);
+	const ada = (d, share) => lcffFromAda(data, d, share, rates);
 	const att = A.attendance.planned / 100;
 	const fewer = path.map((v, i) => v - reportPath[i]);
-	push('enroll', 'forecast', 'Enrollment follows the slides', lcffFromAda(data, fewer.map((v) => v * att)), { spending: false, auth: 'none' });
+	push('enroll', 'forecast', 'Enrollment follows the slides', ada(fewer.map((v) => v * att)), { spending: false, auth: 'none' });
 	if (state.staffFollows) push('enroll:staff', 'forecast', 'Fewer teachers for fewer students', fewer.slice(1).map((v) => (-v * data.teaching.cost_per_student) / 1e6), { auth: 'layoff' });
-	push('attendance', 'forecast', 'Attendance rate', lcffFromAda(data, path.map((v) => (v * state.attendance) / 100)), { spending: false, auth: 'none' });
-	push('close:lcff', 'closures', 'Closures: funding lost with students who leave', lcffFromAda(data, [0, ...closures.leaverAda]), { spending: false, auth: 'none' });
+	push('attendance', 'forecast', 'Attendance rate', ada(path.map((v) => (v * state.attendance) / 100)), { spending: false, auth: 'none' });
+	push('close:lcff', 'closures', 'Closures: funding lost with students who leave', ada([0, ...closures.leaverAda]), { spending: false, auth: 'none' });
 	push('close:leaverstaff', 'closures', 'Closures: fewer teachers for students who leave', closures.leaverStaff, { auth: 'layoff' });
 
 	// 7. Revenue what-ifs
 	const R = state.revenue;
-	const base = [...A.cola.values, A.cola.values[1]]; // 2029-30 assumption is not published
-	let ratio = 1;
-	push('cola', 'revenue', 'Cost-of-living adjustment', R.cola.map((p, i) => {
-		ratio *= (1 + (base[i] + p) / 100) / (1 + base[i] / 100);
-		return (ratio - 1) * lcff(data, i);
+	push('cola', 'revenue', 'Cost-of-living adjustment', rates.map((r, i) => {
+		const p = lcffParts(data, i);
+		return (r.cola - 1) * (p.perAda + p.charter + p.transport);
 	}), { spending: false, auth: 'state' });
-	let lift = 1;
-	push('base', 'revenue', 'Increase to base funding', R.base.map((p, i) => {
-		lift *= 1 + p / 100;
-		return (lift - 1) * lcff(data, i) * ratio;
+	push('base', 'revenue', 'Increase to base funding', rates.map((r, i) => {
+		const p = lcffParts(data, i);
+		return (r.base - 1) * r.cola * (p.perAda + p.charter);
 	}), { spending: false, auth: 'state' });
 	push('onetime', 'revenue', 'One-time state money', [...R.onetime], { spending: false, oneTime: true, auth: 'state' });
 	push('sped', 'revenue', 'Special education rate', R.sped.map((p, i) => ((p / 100) * A.sped_rate.values[Math.min(i, 1)] * A.funded_ada.values[Math.min(i + 1, 2)]) / 1e6), { spending: false, auth: 'state' });
@@ -474,8 +507,16 @@ export function breakEven(data, schools, state, closure) {
 	const e = closureEffects(data, schools, one);
 	if (!e.rows.length) return null;
 	const annual = e.staff[2] + e.site[2] + e.bus[2] + e.lease[2];
-	const perStudent = ((data.assumptions.attendance.planned / 100) * rate(data, 1) - (state.staffFollows ? data.teaching.cost_per_student : 0)) / 1e6;
+	const perStudent = ((data.assumptions.attendance.planned / 100) * perStudentRate(data) - (state.staffFollows ? data.teaching.cost_per_student : 0)) / 1e6;
 	return { annual, pct: (100 * annual) / (e.rows[0].students * perStudent) };
+}
+
+const sameCut = (c, job, fund, scope, year) => c.job === job && c.fund === fund && c.year === year && c.scope.type === scope.type && c.scope.key === scope.key;
+/** Positions cut for one job, fund, scope and year; and the list with that number replaced. */
+export const cutAt = (cuts, ...at) => cuts.find((c) => sameCut(c, ...at))?.fte ?? 0;
+export function withCut(cuts, job, fund, scope, year, fte) {
+	const rest = cuts.filter((c) => !sameCut(c, job, fund, scope, year));
+	return fte > 0 ? [...rest, { job, fund, scope, fte, year }] : rest;
 }
 
 /** Notices needed in year index y for the cuts now planned, with a cushion in percent. */
@@ -483,6 +524,7 @@ export function noticesFor(data, schools, state, y, cushion = 0) {
 	const r = run(data, schools, { ...state, notices: null });
 	const out = {};
 	for (const c of r.cuts.list) if (c.year === YEARS[y]) out[c.job] = (out[c.job] ?? 0) + c.laid * (1 + cushion / 100);
+	for (const j of Object.keys(out)) out[j] = Math.ceil(out[j] - 1e-6);
 	return out;
 }
 export const augustWindow = (data, state, y) => [...data.assumptions.cola.values, data.assumptions.cola.values[1]][y] + state.revenue.cola[y] + state.revenue.base[y] < 2;

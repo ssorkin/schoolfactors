@@ -21,6 +21,8 @@
 		['Furlough split by employee group', 'By share of unrestricted salaries', 'derived', src('report', '58')],
 		['Penalty for days below 180', '0.56% of formula funding per day, up to five days', 'derived', src('ec46208')],
 		['Formula funding and attendance', 'The state uses the greatest of this year, last year or a three-year average. While enrollment falls, that is the three-year average. Affiliated charters use the current year.', 'derived', src('report', '14-17')],
+		['Cost-of-living increase', `Applies to formula funding after the attendance drop the district projects, except a ${money(A.lcff_fixed.tiig)} grant (TIIG) that gets no increase. That grant and ${money(A.lcff_fixed.transport)} of bus funding don't change with attendance.`, 'derived', src('adopted', '46 of the PDF')],
+		['Funded attendance in 2029-30', 'Falls about 2%, by moving the three-year average forward one year. The district publishes no figure.', 'derived', src('report', '62')],
 		['Check: one point of attendance', 'The game gives about $21M in 2027-28 and $42M in 2028-29 for non-charter schools. The district says $21M and $41M.', 'derived', src('report', '11')],
 		['Teaching cost per student', `$${int(b.teaching.cost_per_student)} on unrestricted funds`, 'derived', src('school_budgets')],
 		['Staffing tables for closures', 'Principals, office staff, counselors and campus aides by enrollment', 'reported', src('budget_dev')],

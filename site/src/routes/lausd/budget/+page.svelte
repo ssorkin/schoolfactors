@@ -10,6 +10,7 @@
 	import TrackRecord from '$lib/budget/TrackRecord.svelte';
 	import Lever from '$lib/budget/Lever.svelte';
 	import Layoffs from '$lib/budget/Layoffs.svelte';
+	import TurnPanel from '$lib/budget/TurnPanel.svelte';
 	import Closures from '$lib/budget/Closures.svelte';
 
 	let { data: page } = $props();
@@ -40,14 +41,7 @@
 	let rows = $derived(checks(data));
 	let fresh = $derived(B.newState(game.start));
 
-	const PHASES = [
-		['Winter 2027', 'The governor releases a budget in January. Set what you think the state will do, plan 2027-28, and send layoff notices. They are due March 15, 2027.'],
-		['Spring 2027', 'Make final layoffs, limited to the people who got notices. Pick closures for fall and adopt the 2027-28 budget by June 30. The test now reaches 2029-30.'],
-		['Winter 2028', 'The 2027-28 school year is under way and locked. Plan 2028-29 and send notices by March 15, 2028.'],
-		['Spring 2028', 'Adopt the 2028-29 budget by June 30. This is when furloughs and premium sharing must be agreed.'],
-		['Winter 2029', 'Last chance to change 2029-30. Notices are due March 15, 2029.'],
-		['Spring 2029', 'Adopt the 2029-30 budget.']
-	];
+	const PHASES = ['Winter 2027', 'Spring 2027', 'Winter 2028', 'Spring 2028', 'Winter 2029', 'Spring 2029'];
 
 	function begin(start, turns) {
 		game = B.newState(start);
@@ -61,13 +55,22 @@
 		const t = play.turn;
 		if (t % 2 === 0) {
 			game.notices[y0] = send ? $state.snapshot(needed) : {};
-			play.log.push(`${PHASES[t][0]}: ${send && notices >= 0.5 ? `${int(notices)} layoff notices sent` : 'no layoff notices sent'}.`);
+			play.log.push(`${PHASES[t]}: ${send && notices >= 0.5 ? `${int(notices)} layoff notices sent` : 'no layoff notices sent'}.`);
 		} else {
 			const ok = result.pass.slice(y0 + 1, y0 + 4).every(Boolean);
-			play.log.push(`${PHASES[t][0]}: adopted ${FY[YEARS[y0]]} with ${money(result.unassigned[y0 + 1])} left at year-end. ${ok ? 'It meets the reserve test through 2029-30.' : 'It does not meet the reserve test through 2029-30.'}`);
+			play.log.push(`${PHASES[t]}: adopted ${FY[YEARS[y0]]} with ${money(result.unassigned[y0 + 1])} left at year-end. ${ok ? 'It meets the reserve test through 2029-30.' : 'It does not meet the reserve test through 2029-30.'}`);
 		}
 		play.turn = t + 1;
+		tick().then(() => document.querySelector('.turn')?.scrollIntoView({ block: 'nearest' }));
 	}
+
+	async function go(k) {
+		tab = k;
+		await tick();
+		document.querySelector('.tabs')?.scrollIntoView({ behavior: 'smooth' });
+	}
+	// After March 15, cuts that need notices can no longer change for the coming year.
+	let noticeOpen = $derived(play && play.turn % 2 === 1 ? open.filter((y) => y !== y0) : open);
 
 	const planNow = (l) => B.planAmounts(l, game);
 	function setPlan(l, y, v) {
@@ -183,15 +186,8 @@
 			<p>{result.pass.every(Boolean) ? 'The district meets its reserve in every year.' : 'The district misses its reserve.'} You ended 2029-30 with {money(result.unassigned[3])}, against {money(result.official[3])} in the district's projection. You cut {int(fteCut)} positions, sent {int(result.cuts.layoffs.reduce((a, b) => a + b, 0))} people layoffs, and moved {int(result.closures.moved[2])} students.</p>
 			<button onclick={() => begin(game.start, true)}>Play again</button>
 		{:else}
-			<h3>Turn {play.turn + 1} of 6: {PHASES[play.turn][0]}</h3>
-			<p>{PHASES[play.turn][1]}</p>
-			{#if play.turn % 2 === 0}
-				<p>The layoffs you have planned for {FY[YEARS[y0]]} need <b>{int(notices)}</b> notices, with <input type="number" min="0" max="100" step="5" bind:value={play.cushion} aria-label="Extra notices, percent" />% extra in case you need more.</p>
-				<button onclick={() => advance(true)} disabled={!schools.length}>{notices >= 0.5 ? `Send ${int(notices)} notices` : 'Continue without notices'}</button>
-				{#if notices >= 0.5}<button class="plain" onclick={() => advance(false)}>Skip notices</button>{/if}
-			{:else}
-				<button onclick={() => advance(true)} disabled={!schools.length}>Adopt the {FY[YEARS[y0]]} budget</button>
-			{/if}
+			<TurnPanel {data} {schools} bind:game bind:play {result} {needed} august={B.augustWindow(data, game, y0)}
+				short={result.pass.every(Boolean) ? null : `${verdict}.`} {advance} {go} />
 		{/if}
 		{#if play.log.length}<ol>{#each play.log as l}<li>{l}</li>{/each}</ol>{/if}
 	</section>
@@ -205,16 +201,17 @@
 	{#if failed && ['layoffs', 'closures'].includes(tab)}
 		<p class="flag">The school data didn't load. Reload the page to try again.</p>
 	{:else if tab === 'plan'}
+		{#if noticeOpen.length < open.length}<p class="flag">Cuts marked "Needs layoff notices" are locked for {FY[YEARS[y0]]}, because the March 15 deadline has passed.</p>{/if}
 		<p>These are the cuts and transfers the district already counts on. Lower one and the balance drops. Most are already at the most they can save. Items marked "Not a decision" or "State or federal decision" stay on when you start with no plan.</p>
 		{#each data.plan.filter((l) => (l.amounts[1] || l.amounts[2]) && l.id !== 'furlough') as l (l.id)}
-			<Lever label={l.label} auth={l.auth} tag={l.status} values={planNow(l)} years={[0, 1]} {open} district={l.amounts.slice(1)}
+			<Lever label={l.label} auth={l.auth} tag={l.status} values={planNow(l)} years={[0, 1]} open={l.auth === 'layoff' ? noticeOpen : open} district={l.amounts.slice(1)}
 				max={l.cap ?? Math.max(l.amounts[1], l.amounts[2])} step={1} fmt={M} set={(y, v) => setPlan(l, y, v)}
 				note={l.id === 'consolidation' && game.closures.length ? 'Replaced by the schools you picked under School closures.' : l.id === 'fund17' ? 'This money counts as a reserve wherever it sits, so moving it does not change the legal test.' : ''} />
 		{/each}
 		<h3>Cut more</h3>
 		<Lever label="Central contracts and supplies" auth="board" note="The district says {money(data.assumptions.central_nonlabor_left.value)} is left after its own cuts, outside utilities, insurance and required services." values={game.programs.nonlabor} max={data.assumptions.central_nonlabor_left.value} step={5} fmt={M} {open} set={arr(game.programs, 'nonlabor')} />
 		<Lever label="Transportation" auth="board" note="The 2025-26 budget was {money(data.assumptions.transportation.value)}. Much of it is required for students with disabilities, and the district does not say how much." values={game.programs.transport} max={data.assumptions.transportation.value} step={5} fmt={M} {open} set={arr(game.programs, 'transport')} />
-		<Lever label="Rest of the Black Student Achievement Plan" auth="layoff" note="About {money(data.assumptions.bsap_left.value)} remains after the district's cut." values={game.programs.bsap} max={data.assumptions.bsap_left.value} step={5} fmt={M} {open} set={arr(game.programs, 'bsap')} />
+		<Lever label="Rest of the Black Student Achievement Plan" auth="layoff" note="About {money(data.assumptions.bsap_left.value)} remains after the district's cut." values={game.programs.bsap} max={data.assumptions.bsap_left.value} step={5} fmt={M} open={noticeOpen} set={arr(game.programs, 'bsap')} />
 	{:else if tab === 'layoffs'}
 		{#if schools.length}<Layoffs {data} {schools} bind:game {result} {open} />{:else}<p>Loading schools…</p>{/if}
 	{:else if tab === 'pay'}
@@ -311,7 +308,6 @@
 	.score .flag { grid-column: 1 / -1; margin: 0; }
 	.flag { color: #8c3f1f; font-size: 0.9rem; }
 	.turn { background: #fff; border: 1px solid #d7cfc0; border-radius: 10px; padding: 0.4rem 1rem 1rem; margin: 1rem 0; }
-	.turn input { width: 3.6rem; font: inherit; }
 	.turn ol { font-size: 0.87rem; color: #52514e; margin-bottom: 0; }
 	.tabs { display: flex; flex-wrap: wrap; gap: 0.2rem; margin: 1.2rem 0 0.8rem; border-bottom: 1px solid #d7cfc0; }
 	.tabs button { background: none; border: 0; border-bottom: 2px solid transparent; border-radius: 0; color: #52514e; font-weight: 550; }

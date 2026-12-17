@@ -1,5 +1,5 @@
 <script>
-	import { YEARS, FY, pool, costPerPosition, augustWindow } from './engine.js';
+	import { YEARS, FY, pool, costPerPosition, augustWindow, cutAt, withCut } from './engine.js';
 	import { int, money } from './format.js';
 	let { data, schools, game = $bindable(), result, open } = $props();
 	let scopeType = $state('district');
@@ -7,12 +7,9 @@
 	let school = $state('');
 	let fund = $state('gf_unres');
 	let scope = $derived(scopeType === 'region' ? { type: 'region', key: region } : scopeType === 'school' ? { type: 'school', key: school } : { type: 'district' });
-	const same = (c, job, y) => c.job === job && c.fund === (job === 'central' ? 'gf_unres' : fund) && c.year === YEARS[y] && (job === 'central' || (c.scope.type === scope.type && c.scope.key === scope.key));
-	const get = (job, y) => game.cuts.find((c) => same(c, job, y))?.fte ?? 0;
-	function set(job, y, fte) {
-		const rest = game.cuts.filter((c) => !same(c, job, y));
-		game.cuts = fte > 0 ? [...rest, { job, fund: job === 'central' ? 'gf_unres' : fund, scope: job === 'central' ? { type: 'district' } : $state.snapshot(scope), fte, year: YEARS[y] }] : rest;
-	}
+	const at = (job) => (job === 'central' ? ['gf_unres', { type: 'district' }] : [fund, $state.snapshot(scope)]);
+	const get = (job, y) => cutAt(game.cuts, job, ...at(job), YEARS[y]);
+	const set = (job, y, fte) => (game.cuts = withCut($state.snapshot(game.cuts), job, ...at(job), YEARS[y], fte));
 	let jobs = $derived(Object.entries(data.jobs).filter(([, j]) => scopeType === 'school' ? fund === 'gf_unres' : j.funds[fund]));
 	let named = $derived([...schools].sort((a, b) => a.name.localeCompare(b.name)));
 	const BANDS = { k3: ['Grades K-3', 2], g46: ['Grades 4-6', 8], g68: ['Middle school', 8], g912: ['High school', 8] };
@@ -70,7 +67,7 @@
 				{#if c.band}{BANDS[c.band][0]} classes +{game.classSize[c.band]}{:else}{who(c)}, {where(c.scope)}{/if}, {FY[c.year]}:
 				<b>{int(c.applied)} positions, {money(c.saved)} a year</b>
 				{#if c.quiet > 0.5}({int(c.quiet)} through departures){/if}
-				{#if c.blocked > 0.05}<em>{int(c.blocked)} blocked: no March 15 notices went out.</em>{/if}
+				{#if c.blocked > 0.05}<em>{int(c.blocked)} blocked: not enough March 15 notices were sent.</em>{/if}
 				{#if c.capped}<em>Limited to the positions that exist.</em>{/if}
 				{#if c.fund === 'title1'}<em>Title I money stays restricted, so this does not help the gap.</em>{/if}
 			</li>
