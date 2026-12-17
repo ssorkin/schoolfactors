@@ -6,7 +6,7 @@
 	import Num from './Num.svelte';
 	let { data, schools, game = $bindable(), result, y, cap = null, disabled = false, reopened = false } = $props();
 	const WHY = {
-		teachers: 'Extra teachers and coaches bought by schools. Contract class sizes stay funded.',
+		teachers: 'Teachers and coaches above what the class size formula gives districtwide.',
 		administrators: 'Assistant principals. Every school keeps a principal.',
 		counseling: 'Extra positions bought by schools. Required minimums stay.',
 		other_classified: 'New staffing rules put some aides and community representatives back.',
@@ -33,13 +33,19 @@
 	let rows = $derived.by(() => {
 		const cut = { ...(game.rif[y] ? vote.jobs : {}) };
 		for (const c of mine) cut[c.job] = (cut[c.job] ?? 0) + c.applied;
-		return Object.entries(cut).filter(([, n]) => n >= 0.5).map(([id, n]) => {
+		const staff = result.cuts.staff;
+		const ids = new Set([...Object.keys(cut), ...Object.keys(data.normed_jobs)]);
+		return [...ids].map((id) => {
 			const add = data.required_positions[id]?.[y] ?? 0;
-			const have = id === 'police' ? null : y ? result.cuts.staff[y - 1][id]?.left : result.cuts.staff[0][id]?.start;
-			return { id, label: label(id), have, n, add };
-		}).sort((a, b) => b.n - a.n);
+			// Norm Day already took some teachers this fall, so they are not in "now".
+			const fall = id === 'teachers' ? data.teaching.fall_drop : 0;
+			const have = id === 'police' ? null : y ? staff[y - 1][id]?.left : staff[0][id]?.start - fall;
+			const norm = (staff[y][id]?.byNorm ?? 0) - (y ? (staff[y - 1][id]?.byNorm ?? 0) : fall);
+			return { id, label: label(id), have, n: cut[id] ?? 0, add, norm };
+		}).filter((r) => r.n >= 0.5 || r.norm >= 0.5).sort((a, b) => b.n - a.n);
 	});
 	let closed = $derived(rows.reduce((t, r) => t + r.n, 0));
+	let normed = $derived(rows.reduce((t, r) => t + r.norm, 0));
 	let added = $derived(rows.reduce((t, r) => t + r.add, 0));
 	// The last step of the SENI cut adopted in 2025 also closes positions, outside this number.
 	let earlier = $derived(y === 0 && game.rif[0] ? Object.values(planCuts(data, game)[0]).reduce((a, b) => a + b, 0) - vote.positions : 0);
@@ -65,19 +71,20 @@
 	{/if}
 </div>
 
-{#if rows.length}
+{#if closed >= 0.5 || normed >= 0.5}
 	<details open>
 		<summary>Where it lands: about {int(closed)} positions</summary>
 		<div class="scroll"><table>
-			<thead><tr><th>Job</th><th class="n">Positions now</th><th class="n">Closed</th><th class="n">Added by new rules</th><th class="n">Net loss</th></tr></thead>
+			<thead><tr><th>Job</th><th class="n now">Positions now</th><th class="n">Gone with falling enrollment</th><th class="n">Cut here</th><th class="n">Added by new rules</th><th class="n">Net loss</th></tr></thead>
 			<tbody>
 				{#each rows as r (r.id)}
-					<tr><th scope="row">{r.label}<small>{WHY[r.id] ?? ''}</small></th><td class="n">{r.have == null ? '—' : int(r.have)}</td><td class="n">{int(r.n)}{#if r.have}<small>{Math.round((100 * r.n) / r.have)}%</small>{/if}</td><td class="n">{r.add ? `+${int(r.add)}` : '—'}</td><td class="n"><b>{int(r.n - r.add)}</b></td></tr>
+					<tr><th scope="row">{r.label}<small>{WHY[r.id] ?? ''}</small></th><td class="n now">{r.have == null ? '—' : int(r.have)}</td><td class="n">{r.norm >= 0.5 ? int(r.norm) : '—'}</td><td class="n">{int(r.n)}{#if r.have}<small>{Math.round((100 * r.n) / r.have)}%</small>{/if}</td><td class="n">{r.add ? `+${int(r.add)}` : '—'}</td><td class="n"><b>{int(r.n + r.norm - r.add)}</b></td></tr>
 				{/each}
-				<tr class="sum"><th scope="row">Total</th><td></td><td class="n">{int(closed)}</td><td class="n">{added ? `+${int(added)}` : '—'}</td><td class="n">{int(closed - added)}</td></tr>
+				<tr class="sum"><th scope="row">Total</th><td class="now"></td><td class="n">{int(normed)}</td><td class="n">{int(closed)}</td><td class="n">{added ? `+${int(added)}` : '—'}</td><td class="n">{int(closed + normed - added)}</td></tr>
 			</tbody>
 		</table></div>
-		<p class="note">This is our estimate; the district hasn't published a list by job. {reopened ? 'This lever' : 'It'} never cuts required class sizes, counselors, nurses, secondary school librarians or transitional kindergarten aides. Beyond the district's plan, jobs with no contract minimum we could find, like custodians and office staff, lose at most a quarter of their standard staffing. Every school keeps a principal.</p>
+		{#if normed >= 0.5}<p class="note"><b>Gone with falling enrollment:</b> smaller schools get fewer teachers and office staff under the district's own formulas. We believe the district's forecast already counts these savings, so they don't help close the gap.</p>{/if}
+		<p class="note">This is our estimate; the district hasn't published a list by job. {reopened ? 'This lever' : 'It'} never cuts teachers below what contract class sizes need across the district, or required counselors, nurses, secondary school librarians or transitional kindergarten aides. Beyond the district's plan, jobs with no contract minimum we could find, like custodians and office staff, lose at most a quarter of their standard staffing. Every school keeps a principal.</p>
 		<p class="note">Closed positions are not the same as people laid off. Some are vacant, and people with more seniority can move into other jobs. The game assumes the district's forecast already pays for the added positions.{#if earlier > 0.5}{' '}The last part of a SENI cut adopted in 2025 closes about {int(earlier)} more positions. It is in the game's totals but not in this number.{/if} <a href="/lausd/budget/method">How we estimate this</a></p>
 	</details>
 {/if}
@@ -102,5 +109,5 @@
 	.sum > * { font-weight: 700; border-top: 1px solid #b9b2a5; }
 	small { display: block; color: #6f6a61; font-size: 0.76rem; font-weight: 400; }
 	a { color: #1c5cab; }
-	@media (max-width: 560px) { th small { display: none; } }
+	@media (max-width: 560px) { th small, .now { display: none; } table { font-size: 0.8rem; } thead th { font-size: 0.72rem; } }
 </style>

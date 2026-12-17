@@ -33,7 +33,8 @@ export function newState(start = 'district') {
 		enrollment: 'report',
 		staffFollows: false,
 		attendance: 0, // points above/below the plan's 93%
-		stress: { contrib: null, gap: false },
+		stress: { gap: false },
+		sped: { use: true, growth: 5.4 }, // special education cost growth, % a year; off = the district's transfers
 		notices: null // turn mode: [{job: fte} | null, …] caps layoffs by year
 	};
 }
@@ -371,8 +372,13 @@ export function closureEffects(data, schools, state) {
 }
 
 /** Fewest central office positions: the same share of what the plan leaves as other open jobs. */
-export function floorFor(data, job) {
-	if (job !== 'central') return data.floors[job];
+export function floorFor(data, job, gone = 0) {
+	if (job !== 'central') {
+		const f = data.floors[job];
+		if (job === 'teachers') gone = Math.max(0, gone - data.teaching.fall_drop); // the formula already uses this fall's count
+		const keep = f.fixed ? 0 : f.contract ? 1 : 1 - data.staffing_rules.open_job_limit;
+		return { ...f, table: f.table - gone, floor: f.floor - keep * gone };
+	}
 	const line = data.plan.find((l) => l.id === 'central_positions');
 	const left = pool(data, [], { job, scope: { type: 'district' } }) - line.amounts[1] * data.plan_positions.central_positions.central;
 	return { table: left, floor: left * (1 - data.staffing_rules.open_job_limit), contract: false };
@@ -384,9 +390,10 @@ export function floorFor(data, job) {
  * the same position is never cut twice. */
 function allowedCuts(data, schools, state, target, used, plan, y, teachersOut) {
 	const jobs = [...Object.keys(data.jobs).filter((j) => data.jobs[j].funds.gf_unres), 'central'].map((job) => {
-		const { table, floor } = floorFor(data, job);
+		const gone = normedOut(data, state, 2)[job] ?? 0;
+		const { table, floor } = floorFor(data, job, gone);
 		const planned = plan[2][job] ?? 0;
-		const left = pool(data, schools, { job, fund: 'gf_unres', scope: { type: 'district' } }) - planned - used(job);
+		const left = pool(data, schools, { job, fund: 'gf_unres', scope: { type: 'district' } }) - gone - planned - used(job);
 		const before = (plan[y][job] ?? 0) + (job === 'teachers' ? teachersOut : used(job));
 		const worth = (k) => layoffValue(data, job, 'gf_unres', before, k, state.seniority);
 		const extra = Math.max(0, left - table), all = Math.max(0, left - floor);
@@ -425,6 +432,29 @@ export function setUnlock(data, state, on) {
 	// A plan vote the board rejected stays rejected: the lever goes to zero for that year.
 	const more = state.more.map((v, y) => (state.rif[y] ? v : -planNew(data, state, y)));
 	return { unlock: false, more, cuts: [], classSize: base.classSize, rif: base.rif, attrition: 0, programs: { ...state.programs, bsap: zero() } };
+}
+
+/** Positions that go away because enrollment falls, by job, through year index i. The
+ * district's pay forecast already counts them, so they save nothing more. Teachers also drop
+ * by what Norm Day found this fall. */
+export function normedOut(data, state, i) {
+	const A = data.assumptions;
+	const E = A.enrollment_report.values, S = A.enrollment_slides.values;
+	const report = [E[0], E[1], E[2], (E[2] * S[3]) / S[2]];
+	const path = state.enrollment === 'slides' && state.staffFollows ? S : report;
+	return Object.fromEntries(Object.entries(data.normed_jobs).map(([job, per]) =>
+		[job, job === 'teachers' ? data.teaching.fall_drop + per * (E[0] - path[i + 1]) : per * (E[0] - report[i + 1])]));
+}
+
+/** Special education: the general fund transfer we expect, against the one in the report.
+ * State aid is about flat (its 3% a year increase offsets falling attendance), so the general
+ * fund pays for all the growth. Past 2028-29 the report's last yearly step repeats. */
+export function spedTransfers(data, growth) {
+	const { transfers: t, y2027: cost } = data.special_education;
+	return {
+		district: [t[1], t[2], t[2] + (t[2] - t[1])],
+		expected: YEARS.map((_, i) => t[0] + cost * ((1 + growth / 100) ** (i + 1) - 1))
+	};
 }
 
 /** Positions in 2026-27 for one cut's scope, before any cuts. */
@@ -474,7 +504,7 @@ function cutEffects(data, schools, state, closures) {
 	const apply = (c) => {
 		const y = YEARS.indexOf(c.year);
 		const key = `${c.job}:${c.fund}`;
-		const closed = c.fund === 'gf_unres' ? (closures.fte[2][c.job] ?? 0) : 0;
+		const closed = c.fund === 'gf_unres' ? (closures.fte[2][c.job] ?? 0) + (normedOut(data, state, 2)[c.job] ?? 0) : 0;
 		const all = pool(data, schools, { ...c, scope: { type: 'district' } });
 		const planned = c.fund === 'gf_unres' ? (plan[y][c.job] ?? 0) : 0;
 		const avail = Math.max(0, Math.min(pool(data, schools, c), all - planned - closed - (used[key] ?? 0)));
@@ -522,9 +552,9 @@ function cutEffects(data, schools, state, closures) {
 	// Who is left in each unrestricted job after the plan, closures and these cuts
 	const staff = YEARS.map((_, i) => Object.fromEntries([...Object.keys(data.jobs).filter((j) => data.jobs[j].funds.gf_unres), 'central'].map((job) => {
 		const start = pool(data, schools, { job, fund: 'gf_unres', scope: { type: 'district' } });
-		const byPlan = plan[i][job] ?? 0, byYou = own[i][job] ?? 0, byClosures = closures.fte[i][job] ?? 0;
+		const byPlan = plan[i][job] ?? 0, byYou = own[i][job] ?? 0, byClosures = closures.fte[i][job] ?? 0, byNorm = normedOut(data, state, i)[job] ?? 0;
 		const out = byPlan + (job === 'teachers' ? (fte[i].teachers ?? 0) : byYou);
-		return [job, { start, byPlan, byYou, byClosures, left: Math.max(0, start - byPlan - byYou - byClosures), was: averageCost(data, job, 0, state.seniority), avg: averageCost(data, job, out, state.seniority) }];
+		return [job, { start, byPlan, byYou, byClosures, byNorm, left: Math.max(0, start - byNorm - byPlan - byYou - byClosures), was: averageCost(data, job, 0, state.seniority), avg: averageCost(data, job, out, state.seniority) }];
 	})));
 	return { d, fte, layoffs, list, staff };
 }
@@ -620,17 +650,13 @@ export function run(data, schools, state) {
 	push('federal', 'revenue', 'Replacing lost federal money', R.fedLoss.map((p, i) => -(p / 100) * (R.backfill / 100) * data.baseline.restricted.revenue_federal[Math.min(i + 1, 2)]), { auth: 'state' });
 	push('parcel', 'revenue', 'Parcel tax', [0, 1, 1].map((on) => (on * R.parcel * A.parcel_tax.yield) / A.parcel_tax.cents), { spending: false, auth: 'voters' });
 
-	// 8. Forecast check: growth in transfers to restricted programs. Two readings of the same
-	// risk, so the larger applies, not the sum.
-	const gapAmt = restrictedGap(data).unexplained;
-	const gap = state.stress.gap ? [gapAmt, gapAmt, gapAmt] : zero();
-	let grow = zero();
-	if (state.stress.contrib != null) {
-		const g = 1 + state.stress.contrib / 100;
-		const c = U.contributions.map((v) => -v);
-		grow = [c[0] * g - c[1], c[0] * g * g - c[2], c[0] * g * g - c[2]];
+	// 8. Restricted programs: special education growth, and grant-paid costs that don't end
+	if (state.sped.use) {
+		const t = spedTransfers(data, state.sped.growth);
+		push('sped_cost', 'forecast', 'Special education grows faster than the district assumes', t.district.map((v, i) => v - t.expected[i]), { auth: 'none' });
 	}
-	push('contrib', 'forecast', 'Special education and other transfers', grow.map((v, i) => -(state.stress.contrib == null ? gap[i] : Math.max(v, gap[i]))), { auth: 'none' });
+	const left = restrictedGap(data).unexplained;
+	if (state.stress.gap) push('gap', 'forecast', 'Grant-paid costs that continue', [-left, -left, -left], { auth: 'none' });
 
 	// Balances and the legal test
 	const inYear = effects.reduce((t, e) => add(t, e.d), zero());
@@ -713,7 +739,7 @@ export const augustWindow = (data, state, y) => [...data.assumptions.cola.values
 // Shareable state: only what differs from a fresh start, URL-safe.
 export function encode(state) {
 	const base = newState(state.start);
-	const diff = { start: state.start };
+	const diff = { start: state.start, v: 2 };
 	for (const k of Object.keys(base)) if (JSON.stringify(state[k]) !== JSON.stringify(base[k])) diff[k] = state[k];
 	const bytes = new TextEncoder().encode(JSON.stringify(diff));
 	return btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
@@ -728,6 +754,9 @@ export function decode(text) {
 			const same = k === 'notices' ? Array.isArray(diff[k]) : Array.isArray(base[k]) === Array.isArray(diff[k]) && typeof base[k] === typeof diff[k];
 			if (same) base[k] = base[k] && typeof base[k] === 'object' && !Array.isArray(base[k]) ? { ...base[k], ...diff[k] } : diff[k];
 		}
+		// Older links used the district's special education transfers unless told otherwise.
+		if (!diff.v && !('sped' in diff)) base.sped.use = diff.stress?.contrib != null;
+		delete base.stress.contrib;
 		// Links made before the lock existed keep working.
 		if (base.cuts.length || ['k3', 'g46', 'g68', 'g912'].some((b) => base.classSize[b] > 0) || base.rif.includes(false) || base.programs.bsap.some(Boolean) || base.attrition) base.unlock = true;
 		return base;

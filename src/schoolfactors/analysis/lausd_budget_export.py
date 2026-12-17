@@ -20,6 +20,7 @@ import yaml
 from schoolfactors.analysis.central_costs import allocate, part_sizes
 from schoolfactors.analysis.coordinates import corrected_points
 from schoolfactors.analysis.lausd_export import SITE_DATA, _capacity, _index_rows, _write
+from schoolfactors.analysis.norm_teachers import norm_teachers
 from schoolfactors.paths import DUCKDB_PATH, PARQUET_DIR, REPO_ROOT
 
 CURATED = REPO_ROOT / "curated" / "lausd_budget.yaml"
@@ -492,26 +493,100 @@ def teacher_steps() -> dict:
     }
 
 
-def teaching() -> dict:
-    """Norm teachers by grade band and the unrestricted teaching cost per student."""
-    now = _table("ecast").filter(pl.col("kind") == "norm_day_2627")
-    school = now["enrollment"].sum()
+def teaching(tables: dict[str, list]) -> dict:
+    """Teachers the district's norm formula gives, this fall and at next year's enrollment."""
+    rows = _table("ecast").to_dicts()
+    now, after = (
+        [(r, norm_teachers(r, tables)) for r in rows if r["kind"] == kind]
+        for kind in ("norm_day_2627", "ecast_2728")
+    )
+    earned = [sum(sum(t.values()) for _, t in year) for year in (now, after)]
+    enrolled = [sum(r["enrollment"] for r, _ in year) for year in (now, after)]
+    per_student = (earned[0] - earned[1]) / (enrolled[0] - enrolled[1])
+    codes = [r["cost_center"] for r, _ in now]
     t = _table("school_budget").filter(
         (pl.col("line") == "teachers") & (pl.col("fund") == "gf_unres")
     )
+    # Budgets were built on a projection; Norm Day then found fewer students.
+    planned = (
+        _table("school_header")
+        .filter(pl.col("cost_center").is_in(codes))["ecast"].cast(pl.Float64, strict=False).sum()
+    )
+    # Continuation, independent study, hospital and similar schools have their own rules.
+    other = t.filter(~pl.col("cost_center").is_in(codes))["fte"].sum()
+    avg = t["budget"].sum() / t["fte"].sum()
     return {
-        "norm_teachers": round(now["norm_teachers"].sum()),
-        "bands": {
-            b: round(now[c].sum())
-            for b, c in (
-                ("k3", "norm_k3"), ("g46", "norm_g46"), ("g68", "norm_g68"), ("g912", "norm_g912")
-            )
-        },
-        "enrollment_2027": round(school),
-        "enrollment_2028": round(
-            _table("ecast").filter(pl.col("kind") == "ecast_2728")["enrollment"].sum()
-        ),
-        "cost_per_student": round(t["budget"].sum() / school),
+        "norm_teachers": round(earned[0]),
+        "norm_teachers_next": round(earned[1]),
+        "budgeted": round(t["fte"].sum()),
+        "other_schools": round(other, 1),
+        "fall_drop": round(per_student * (planned - enrolled[0]), 1),
+        "per_student": round(per_student, 5),
+        "bands": {b: round(sum(t[b] for _, t in now)) for b in ("k3", "g46", "g68", "g912")},
+        "enrollment_2027": round(enrolled[0]),
+        "enrollment_2028": round(enrolled[1]),
+        "cost_per_student": round(per_student * avg),
+    }
+
+
+def normed_jobs(schools: list[dict], cur: dict) -> dict[str, float]:
+    """Positions lost per student lost, for jobs the norm tables set by enrollment."""
+    t = cur["norms"]
+    lost = {"administrators": 0.0, "clerical": 0.0, "counseling": 0.0}
+    for s in schools:
+        if s["special"]:
+            continue
+        lv = {"e": "elementary", "m": "middle"}.get(s["level"], "high")
+        used = [
+            ("administrators", t["admin_elementary" if lv == "elementary" else "admin_secondary"]),
+            ("clerical", t[f"clerical_{lv}"]),
+        ]
+        if lv != "elementary":
+            used.append(("counseling", t[f"counselor_{lv}"]))
+        for job, table in used:
+            lost[job] += _norm(table, s["enr27"]) - _norm(table, s["enr28"])
+    gone = cur["teaching"]["enrollment_2027"] - cur["teaching"]["enrollment_2028"]
+    return {"teachers": cur["teaching"]["per_student"]} | {
+        job: round(n / gone, 6) for job, n in lost.items()
+    }
+
+
+def special_education(cur: dict) -> dict:
+    """What special education cost, how fast it grew, and the transfers the report implies.
+
+    The report gives total transfers to restricted programs. Taking out the maintenance
+    transfer, which is 3% of spending, leaves the part that pays for special education.
+    """
+    e = cur["special_education"]
+    u = cur["baseline"]["unrestricted"]["contributions"]
+    spend = cur["baseline"]["general_fund_expenditure"]
+    start = (
+        pl.scan_parquet(PARQUET_DIR / "sacs_gl" / "file=*" / "data.parquet")
+        .filter(
+            (pl.col("county") == "19") & (pl.col("district") == "64733")
+            & (pl.col("school_code") == "0000000") & (pl.col("fund") == "01")
+            & (pl.col("resource") == "6500") & (pl.col("year") == e["growth_from"])
+            & pl.col("object").is_between(pl.lit("1000"), pl.lit("7499"))
+        )
+        .select(pl.col("value").sum())
+        .collect()
+        .item()
+        / 1e6
+    )
+    y26 = sum(e["y2026"]["transfer"]) + e["y2026"]["aid"]
+    y27 = e["y2027"]["transfer"] + e["y2027"]["aid"] + e["y2027"]["added"]
+    exempt = spend[0] - e["maintenance_2027"] / e["maintenance_rate"]  # state pension payments
+    upkeep = [e["maintenance_rate"] * (s - exempt) for s in spend]
+    return {
+        "start": round(start, 1),
+        "start_year": e["growth_from"],
+        "y2026": round(y26, 1),
+        "y2027": round(y27, 1),
+        "growth": round(100 * ((y26 / start) ** (1 / (2026 - e["growth_from"])) - 1), 1),
+        "maintenance": [round(v, 1) for v in upkeep],
+        "transfers": [round(-t - m, 1) for t, m in zip(u, upkeep, strict=True)],
+        "source": e["source"],
+        "page": e["page"],
     }
 
 
@@ -609,6 +684,9 @@ def staffing_floors(schools: list[dict], cur: dict) -> dict[str, dict]:
     for job in cur["jobs"]:
         norm = fte.get((job, "gf_unres"), 0)
         promised = fte.get((job, "bsap_heet"), 0) if job in ("counseling", "coordinators") else 0
+        if job == "teachers":
+            # What the norm formula gives districtwide, not what each school has budgeted.
+            norm = cur["teaching"]["norm_teachers"] + cur["teaching"]["other_schools"]
         if job in protected:
             floor = norm
         elif job == "administrators":
@@ -621,6 +699,7 @@ def staffing_floors(schools: list[dict], cur: dict) -> dict[str, dict]:
             "table": round(norm + promised, 1),
             "floor": round(floor + promised, 1),
             "contract": job in protected,
+            "fixed": job == "administrators",  # one principal a school, whatever its size
         }
     return out
 
@@ -639,10 +718,12 @@ def export_lausd_budget() -> None:
     norms: dict[str, list] = {}
     for table, lo, hi, fte in _table("norms").iter_rows():
         norms.setdefault(table, []).append([lo, hi, fte])
-    cur |= {"jobs": pools(), "norms": norms, "teaching": teaching()}
+    cur |= {"jobs": pools(), "norms": norms, "teaching": teaching(norms)}
     cur["teacher_steps"] = teacher_steps()
     cur["plan_positions"] = plan_positions(cur, schools)
     cur["floors"] = staffing_floors(schools, cur)
+    cur["normed_jobs"] = normed_jobs(schools, cur)
+    cur["special_education"] = special_education(cur)
     cur["required_positions"] = required_positions(schools, cur)
     cur["school_funds"] = school_funds()
     cur["history"] = history()

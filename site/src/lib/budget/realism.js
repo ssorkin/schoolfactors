@@ -9,6 +9,8 @@ export function checks(data) {
 	const U = data.baseline.unrestricted;
 	const R = data.baseline.restricted;
 	const A = data.assumptions;
+	const E = data.special_education;
+	const F = data.transfer_forecasts.find((f) => f.year === 2027);
 	const g = restrictedGap(data);
 	const fall = data.fall_changes.restricted;
 	const pct = (a) => Math.round((100 * (a[1] - a[0])) / a[0]);
@@ -29,10 +31,10 @@ export function checks(data) {
 			on: (s) => s.stress.gap, apply: (s, v) => (s.stress.gap = v)
 		},
 		{
-			id: 'contrib', lean: 'optimistic', title: `Transfers to special education and other restricted programs dip ${Math.abs((100 * (U.contributions[1] - U.contributions[0])) / U.contributions[0]).toFixed(0)}% next year`,
-			text: `All transfers grew from ${money(before.transfers)} in ${fy(before.year)} to ${money(past.transfers)} in ${fy(past.year)}. They do sometimes fall: ${change('transfers').filter((c) => c.p < 0).length} of the last ${H.length - 1} yearly changes were drops. The special education part grew from ${money(data.sped_contribution.y2024)} in 2023-24 to ${money(data.sped_contribution.y2026)} in 2025-26, and the district raised it by another $63M this fall. The switch grows total transfers 3.2% a year, the average COLA the district assumes. It overlaps with the row above, so the game counts only the larger of the two.`,
-			src: [['report', '58'], ['fcmat', '12 of the PDF'], ['sacs', '']],
-			on: (s) => s.stress.contrib != null, apply: (s, v) => (s.stress.contrib = v ? 3.2 : null)
+			id: 'sped', lean: 'optimistic', title: `Special education transfers grow only ${((100 * (E.transfers[1] - E.transfers[0])) / E.transfers[0]).toFixed(1)}% next year`,
+			text: `The cost of the program grew ${E.growth}% a year from ${fy(E.start_year)} to 2025-26, and faster lately. State aid for it is about flat, so the general fund pays for the growth. The district's forecasts have missed this before: in June 2025 it put 2026-27 transfers to all restricted programs at ${money(F.june2025)}, and now says ${money(F.latest)}. In September, state reviewers warned that the June 2026 figure might be too low. The game starts with our estimate on. You can change the growth rate above.`,
+			src: [['report', '58'], ['fcmat', '29'], ['sacs', '']],
+			on: (s) => s.sped.use, apply: (s, v) => (s.sped.use = v)
 		},
 		{
 			id: 'enroll', lean: 'optimistic', title: `Enrollment is ${A.enrollment_report.values[2].toLocaleString()} in 2028-29`,

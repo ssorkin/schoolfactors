@@ -214,6 +214,7 @@ def ecast(book: openpyxl.Workbook) -> pl.DataFrame:
                 "school": r[col["School Name"]],
                 "school_type": r[col["School Type"]],
                 "norm_category": r[col["Norm Category (for norming)"]],
+                "sixth_elem": str(r[col["6th Grade Elem"]]).lower() == "t",
                 "affiliated_charter": r[col["Affiliated (Official)"]] == "t",
                 "enrollment": float(r[col["Grand Total"]] or 0),
             }
@@ -227,6 +228,25 @@ def ecast(book: openpyxl.Workbook) -> pl.DataFrame:
 
 # (label, column of the band's lower bound, column of total positions)
 NORM_TABLES = (
+    ("k3_phbao", 8, 10),
+    ("k3_mag2", 12, 14),
+    ("k3_mag1", 16, 18),
+    ("k3_district", 0, 2),
+    ("k3_state", 4, 6),
+    ("g45_phbao", 24, 26),
+    ("g45_receiver", 28, 30),
+    ("g45_mag2", 32, 34),
+    ("g45_mag1", 36, 38),
+    ("g68_phbao", 44, 46),
+    ("g68_receiver", 48, 50),
+    ("g68_mag2", 52, 54),
+    ("g68_mag1", 56, 58),
+    ("g910_csr_phbao", 64, 66),
+    ("g910_csr_receiver", 68, 70),
+    ("g912_mag2", 72, 74),
+    ("g912_mag1", 76, 78),
+    ("g910_district", 135, 137),
+    ("g1112_district", 139, 141),
     ("clerical_elementary", 88, 94),
     ("clerical_middle", 96, 102),
     ("clerical_high", 104, 110),
@@ -244,9 +264,13 @@ def norms(book: openpyxl.Workbook) -> pl.DataFrame:
     rows = list(book["6 Periods"].iter_rows(values_only=True))
     out = []
     for name, lo_col, fte_col in NORM_TABLES:
-        hi_col = lo_col + (2 if lo_col < 127 else 1)
+        # teacher tables print only the band's first student count and the positions
+        teacher = name[0] in "kg"
+        hi_col = lo_col + (2 if 88 <= lo_col < 127 else 1)
         for r in rows[2:]:
             lo, hi, fte = r[lo_col], r[hi_col], r[fte_col]
+            if teacher and not isinstance(hi, int | float):
+                hi = lo
             if all(isinstance(v, int | float) for v in (lo, hi, fte)) and lo > 0:
                 out.append({"table": name, "lo": int(lo), "hi": int(hi), "fte": float(fte)})
     return pl.DataFrame(out)

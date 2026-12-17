@@ -110,6 +110,11 @@
 	const P = (v) => `${v > 0 ? '+' : ''}${v}%`;
 
 	// Forecast check: measure each row alone against the current game with that row off.
+	let spedGap = $derived.by(() => {
+		const d = result.effects.find((e) => e.id === 'sped_cost')?.d ?? [0, 0, 0];
+		return [d[0] + d[1], d[0] + d[1] + d[2]];
+	});
+	let sped = $derived(B.spedTransfers(data, game.sped.growth));
 	let effects = $derived(Object.fromEntries(rows.filter((r) => r.apply).map((r) => {
 		const off = $state.snapshot(game), on = $state.snapshot(game);
 		r.apply(off, false); r.apply(on, true);
@@ -208,6 +213,7 @@
 		<div><dt>One-time money, net</dt><dd>{money(result.oneTime)}</dd></div>
 	</dl>
 </section>
+{#if game.sped.use}<p class="expect">We expect special education to cost the general fund {money(-spedGap[0])} more than the district assumes by the end of 2028-29, and {money(-spedGap[1])} more by the end of 2029-30. Your plan starts with that included. <button class="link" onclick={() => go('check')}>Why, and how to change it</button></p>{/if}
 {#if result.pass.every(Boolean) && result.annual2030 < -100}<p class="flag">You pass, but you still spend {money(-result.annual2030)} more than you take in during 2029-30. The gap returns after that.</p>{/if}
 
 {#if play}
@@ -282,6 +288,19 @@
 			<label class="row"><input type="checkbox" bind:checked={game.staffFollows} disabled={!open.includes(0)} /> Cut teaching positions when enrollment falls (these need layoffs or departures)</label>
 			<label class="row">Attendance <input type="range" min="-3" max="4" step="0.1" bind:value={game.attendance} disabled={!open.includes(0)} aria-label="Attendance, points from 93%" /> {(93 + game.attendance).toFixed(1)}%</label></div>
 	{:else if tab === 'check'}
+		<h3>What special education will cost</h3>
+		<p>General fund transfers to special education, in the district's forecast and in ours. State aid is about flat, so the general fund pays for the growth.</p>
+		<div class="scroll"><table class="sped">
+			<thead><tr><th></th><th>2026-27</th>{#each YEARS as yr}<th>{FY[yr]}</th>{/each}</tr></thead>
+			<tbody>
+				<tr><th scope="row">District</th><td>{money(data.special_education.transfers[0])}</td>{#each sped.district as v, i}<td>{money(v)}{i === 2 ? '*' : ''}</td>{/each}</tr>
+				<tr><th scope="row">Ours</th><td>{money(data.special_education.transfers[0])}</td>{#each sped.expected as v}<td>{money(v)}</td>{/each}</tr>
+			</tbody>
+		</table></div>
+		<p><small>* The district gives no figure for 2029-30. This repeats its increase for the year before.</small></p>
+		<label class="row"><input type="checkbox" bind:checked={game.sped.use} disabled={!open.includes(0)} /> Use our estimate</label>
+		<label class="row">Costs grow <input type="range" min="0" max="15" step="0.1" bind:value={game.sped.growth} disabled={!open.includes(0) || !game.sped.use} /> {game.sped.growth.toFixed(1)}% a year <small>(5.4% is the average from 2018-19 to 2025-26)</small></label>
+		<p>This year's restricted spending is {money(data.fall_changes.restricted.expenditure[1] - data.fall_changes.restricted.expenditure[0])} over the June budget. Much of that is one-time state grant money, including about $378M of ordinary costs the district moved onto grants. Those costs return to the general fund next year, and the district's plan already counts that. Special education is the part that keeps growing.</p>
 		<h3>Is the district's forecast realistic?</h3>
 		<p>Each row tests one assumption against other evidence. Turn it on to use the replacement in your game. Dollar effects are on the 2028-29 balance, one at a time.</p>
 		<label class="row stress"><input type="checkbox" checked={stressed} disabled={!open.includes(0)} onchange={(e) => stress(e.currentTarget.checked)} /> <b>Stress test: replace every optimistic assumption</b></label>
@@ -363,6 +382,12 @@
 	.lever { border-top: 1px solid #e8e1d5; padding: 0.7rem 0; }
 	.lever p { margin: 0.15rem 0 0.3rem; font-size: 0.88rem; color: #52514e; max-width: 46rem; }
 	small { color: #6f6a61; font-size: 0.78rem; }
+	.expect { font-size: 0.93rem; max-width: 48rem; }
+	.link { border: 0; background: none; color: #1c5cab; text-decoration: underline; padding: 0; font-size: inherit; text-align: left; }
+	.scroll { overflow-x: auto; }
+	.sped { border-collapse: collapse; font-size: 0.88rem; }
+	.sped th, .sped td { padding: 0.3rem 1rem 0.3rem 0; border-bottom: 1px solid #f0eadf; text-align: right; font-weight: 500; font-variant-numeric: tabular-nums; }
+	.sped th:first-child { text-align: left; }
 	.row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem; font-size: 0.88rem; margin: 0.4rem 0; }
 	.row select { font: inherit; max-width: 100%; }
 	.row input[type='range'] { width: 14rem; accent-color: #2a78d6; }

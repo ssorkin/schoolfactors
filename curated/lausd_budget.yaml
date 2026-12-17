@@ -196,6 +196,22 @@ plan_totals: {fsp2: [796, 1362, 1438]}   # printed totals; lines round
 
 cra_funds: {on_hand: 228, per_year: 36, source: slides, page: "22"}
 sped_contribution: {y2024: 957.1, y2026: 1490, source: fcmat, page: "PDF p. 12"}
+# Special education cost, $M. 2025-26 = general fund transfer (estimated actual plus the $33M
+# the year-end report added) + state special education aid in the year-end report. 2026-27 =
+# adopted transfer + adopted aid + the $232M spending increase since June (report p. 7).
+special_education:
+  y2026: {transfer: [1489.2, 33], aid: 439.4}
+  y2027: {transfer: 1423.8, aid: 445.7, added: 232}
+  maintenance_2027: 343.7   # routine maintenance transfer, report PDF p. 59-60; 3% of spending
+  maintenance_rate: 0.03
+  growth_from: 2019
+  source: fcmat
+  page: "29 and PDF p. 12"
+# Transfers to all restricted programs, $M: what each forecast said, then the latest figure.
+transfer_forecasts:
+  - {year: 2026, june2025: 1711.2, march2026: 1763.8, latest: 1881.2, status: actual}
+  - {year: 2027, june2025: 1659.7, march2026: 1716.1, latest: 1898.7, status: first interim}
+  - {year: 2028, june2025: 1720.4, march2026: 1692.8, latest: 1879.5, status: first interim}
 fall_changes:
   source: slides
   page: "9-10"

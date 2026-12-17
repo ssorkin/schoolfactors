@@ -38,7 +38,7 @@
 			.filter(([id]) => staff[id]?.start >= 20)
 			.map(([id, label]) => {
 				const s = staff[id], before = y ? result.cuts.staff[y - 1][id] : { left: s.start, avg: s.was };
-				const out = s.start - s.left;
+				const out = s.start - s.left - s.byNorm;
 				return {
 					id, label, left: s.left, avg: s.avg, from: before.left, was: before.avg,
 					cut: cutResult(result, ...at(id))?.applied ?? 0,
