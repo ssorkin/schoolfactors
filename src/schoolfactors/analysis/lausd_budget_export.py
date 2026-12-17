@@ -17,6 +17,7 @@ import duckdb
 import polars as pl
 import yaml
 
+from schoolfactors.analysis.central_costs import allocate, part_sizes
 from schoolfactors.analysis.coordinates import corrected_points
 from schoolfactors.analysis.lausd_export import SITE_DATA, _capacity, _index_rows, _write
 from schoolfactors.paths import DUCKDB_PATH, PARQUET_DIR, REPO_ROOT
@@ -122,6 +123,23 @@ def _scores(cds: str | None) -> dict | None:
     return out
 
 
+def _reported(con) -> dict[str, list[int]]:
+    """cds → [spent at the school, share of central costs], dollars per student, 2024-25.
+
+    CDE's ESSA per-pupil file, the source of the spending figure on school pages.
+    """
+    rows = con.execute("""
+        SELECT cds,
+               TRY_CAST(school_expenditures_federal AS DOUBLE)
+                 + TRY_CAST(school_expenditures_state_local AS DOUBLE),
+               TRY_CAST(central_expenditures_federal AS DOUBLE)
+                 + TRY_CAST(central_expenditures_state_local AS DOUBLE)
+        FROM ppe_raw
+        WHERE lea_cds_code = '19647330000000' AND file = 'essappe2425data'
+    """).fetchall()
+    return {cds: [round(a), round(b)] for cds, a, b in rows if a and b is not None}
+
+
 def campuses(con) -> list[dict]:
     ecast = _table("ecast")
     budget = _table("school_budget")
@@ -183,6 +201,20 @@ def campuses(con) -> list[dict]:
         .agg(pl.col("budget").sum())
         .iter_rows()
     )
+    sources: dict[str, dict[str, int]] = {}
+    for h, fund, dollars in (
+        budget.filter((pl.col("line") == "total") & (pl.col("fund") != "total"))
+        .with_columns(
+            pl.col("cost_center").replace_strict(home, default=pl.col("cost_center")).alias("home"),
+            pl.col("fund").replace({"title1_family": "title1"}),
+        )
+        .group_by("home", "fund")
+        .agg(pl.col("budget").sum())
+        .iter_rows()
+    ):
+        if dollars:
+            sources.setdefault(h, {})[fund] = round(dollars)
+    reported = _reported(con)
     fixed = {cds: list(ll) for cds, ll in corrected_points().items()}
     out = []
     for r in proj.filter(pl.col("cost_center") == pl.col("home_school")).iter_rows(named=True):
@@ -212,6 +244,8 @@ def campuses(con) -> list[dict]:
                 "seni28": seni28.get(cc, 0),
                 "bsap27": round(bsap27.get(cc, 0)),
                 "total": round(total.get(cc, 0)) or None,
+                "sources": sources.get(cc, {}),
+                "reported": reported.get(cds),
                 "scores": _scores(cds),
                 "staff": staff.get(cc, {}).get("gf_unres", {}),
                 "sped_fte": round(sum(v[0] for v in staff.get(cc, {}).get("sped", {}).values()), 1),
@@ -411,6 +445,79 @@ def teaching() -> dict:
     }
 
 
+def add_central_estimate(con, schools: list[dict]) -> dict:
+    """Set each campus's `central` ($ per student by part); return the method's numbers."""
+    gl = {
+        (f, sped): v
+        for f, sped, v in con.execute("""
+            SELECT function, goal LIKE '5%', sum(TRY_CAST(value AS DOUBLE))
+            FROM sacs_gl_raw
+            WHERE county = '19' AND district = '64733' AND school_code = '0000000'
+              AND year = '2025' AND column_code = 'BA' AND fund = '01'
+              AND TRY_CAST(object AS INT) BETWEEN 1000 AND 5999
+            GROUP BY 1, 2
+        """).fetchall()
+    }
+    lines = _table("school_budget")
+
+    def held(line: str, fund: pl.Expr) -> float:
+        return lines.filter((pl.col("line") == line) & fund)["budget"].sum()
+
+    sped = pl.col("fund") == "sped"
+    sizes = part_sizes(
+        gl,
+        {
+            "custodians": held("custodians", pl.col("fund") == "total"),
+            "coordinators": held("coordinators", pl.col("fund") == "total")
+            - held("coordinators", sped),
+            "sped_coordinators": held("coordinators", sped),
+        },
+    )
+    magnet = dict(
+        _table("ecast")
+        .filter((pl.col("kind") == "norm_day_2627") & pl.col("school_type").str.contains("Magnet"))
+        .group_by("home_school")
+        .agg(pl.col("enrollment").sum())
+        .iter_rows()
+    )
+    members = dict(
+        con.execute("""
+            SELECT cds, TRY_CAST(student_membership AS DOUBLE) FROM ppe_raw
+            WHERE lea_cds_code = '19647330000000' AND file = 'essappe2425data'
+        """).fetchall()
+    )
+    known = [s for s in schools if s["cap"]]
+    per_student = sum(s["cap"][1] for s in known) / sum(members[s["cds"]] for s in known)
+    drivers = {
+        s["id"]: {
+            "students": members[s["cds"]],
+            # No seat count: assume the district's average number of seats per student.
+            "seats": s["cap"][1] if s["cap"] else members[s["cds"]] * per_student,
+            "magnet": magnet.get(s["id"], 0),
+            "sped": s["sources"].get("sped", 0),
+        }
+        for s in schools
+    }
+    pool = sum(s["reported"][1] * members[s["cds"]] for s in schools)
+    for s in schools:
+        s["central"] = None
+    for key, parts in allocate(drivers, sizes, pool).items():
+        row = next(s for s in schools if s["id"] == key)
+        n = drivers[key]["students"]
+        row["central"] = {
+            "admin": round(parts["admin"] / n),
+            "support": round(parts["support"] / n),
+            "buildings": round(parts["buildings"] / n),
+            "busing": round(parts["busing"] / n),
+            "sped": round((parts["sped_busing"] + parts["sped_support"]) / n),
+        }
+    return {
+        "sizes": {k: round(v / 1e6) for k, v in sizes.items()},
+        "pool": round(pool / 1e6),
+        "students": round(sum(d["students"] for d in drivers.values())),
+    }
+
+
 def export_lausd_budget() -> None:
     if not (PARQUET_DIR / "lausd_budget_school_budget").exists():
         print("  LAUSD budget documents not ingested — skipping /lausd/budget export")
@@ -419,6 +526,7 @@ def export_lausd_budget() -> None:
     con = duckdb.connect(str(DUCKDB_PATH), read_only=True)
     try:
         schools = campuses(con)
+        central = add_central_estimate(con, schools)
     finally:
         con.close()
     norms: dict[str, list] = {}
@@ -429,6 +537,7 @@ def export_lausd_budget() -> None:
     cur["plan_positions"] = plan_positions(cur)
     cur["school_funds"] = school_funds()
     cur["history"] = history()
+    cur["central"] = central
     _write("budget.json", cur)
     _write("budget_schools.json", schools)
     missing = [s["name"] for s in schools if not (s["cds"] and s["ll"])]
