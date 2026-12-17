@@ -25,6 +25,8 @@
 		['Positions behind a layoff amount', 'You enter dollars. The game divides by the cost of a position, including benefits, and counts up from the newest employees.', 'derived', src('school_budgets')],
 		["Positions in the plan's own layoffs", `The district publishes a count only for the central office. For SENI, BSAP and HEET, the game uses what schools bought with that money in 2026-27: about ${Object.values(b.plan_positions.seni2).reduce((x, y) => x + y, 0).toFixed(1)} positions per $1M of SENI. Other school lines use the average for schools, and police uses the central office average. Vacant positions are included.`, 'derived', src('school_budgets')],
 		["Board vote on the plan's layoffs", 'If the board rejects the notices, none of the new savings from those lines count that year. The district says the same in its June 2026 budget slides.', 'reported', src('june', 'slide 39')],
+		['Funding per student on the map', "Each school's 2026-27 budget from every source, divided by fall 2026 students. The later year takes out only the cuts in the game.", 'derived', src('school_budgets')],
+		['Test scores on the map', 'Average state test (CAASPP) scale score minus the state average for the same grade, weighted by students tested, in the latest year this site has.', 'derived', { title: 'SchoolFactors data', url: '/data' }],
 		['Furlough day', money(A.furlough_day.value), 'reported', src('slides', 'slide 21')],
 		['Furlough split by employee group', 'By share of unrestricted salaries', 'derived', src('report', '58')],
 		['Penalty for days below 180', '0.56% of formula funding per day, up to five days', 'derived', src('ec46208')],

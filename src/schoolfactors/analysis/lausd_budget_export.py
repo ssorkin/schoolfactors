@@ -11,11 +11,13 @@ school whose site they share, since a site closes as a whole.
 
 from __future__ import annotations
 
+import json
+
 import duckdb
 import polars as pl
 import yaml
 
-from schoolfactors.analysis.lausd_export import _capacity, _index_rows, _write
+from schoolfactors.analysis.lausd_export import SITE_DATA, _capacity, _index_rows, _write
 from schoolfactors.paths import DUCKDB_PATH, PARQUET_DIR, REPO_ROOT
 
 CURATED = REPO_ROOT / "curated" / "lausd_budget.yaml"
@@ -93,6 +95,30 @@ def _level(kind: str) -> str:
     if "high" in k or k.endswith("- shs"):
         return "h"
     return "span"
+
+
+def _scores(cds: str | None) -> dict | None:
+    """Latest CAASPP year for one school, from its exported page data.
+
+    Mean scale score, as points above or below the state mean for the same grade, averaged
+    over grades by students tested; and the share who met the standard.
+    """
+    path = SITE_DATA / "schools" / f"{cds}.json"
+    if not cds or not path.exists():
+        return None
+    page = json.loads(path.read_text())
+    rows = [r for r in page.get("cohort_scores") or [] if r.get("mean") and r.get("state_mean")]
+    if not rows:
+        return None
+    year = max(r["year"] for r in rows)
+    out: dict = {"year": year}
+    for subject in ("ela", "math"):
+        now = [r for r in rows if r["year"] == year and r["subject"] == subject and r["n"]]
+        n = sum(r["n"] for r in now)
+        points = sum((r["mean"] - r["state_mean"]) * r["n"] for r in now) / n if n else None
+        met = page.get(f"pass_{subject}") if page.get("pass_year") == year else None
+        out[subject] = [None if points is None else round(points), met]
+    return out
 
 
 def campuses(con) -> list[dict]:
@@ -184,6 +210,7 @@ def campuses(con) -> list[dict]:
                 "seni28": seni28.get(cc, 0),
                 "bsap27": round(bsap27.get(cc, 0)),
                 "total": round(total.get(cc, 0)) or None,
+                "scores": _scores(cds),
                 "staff": staff.get(cc, {}).get("gf_unres", {}),
                 "sped_fte": round(sum(v[0] for v in staff.get(cc, {}).get("sped", {}).values()), 1),
             }

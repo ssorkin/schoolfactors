@@ -1,10 +1,13 @@
 <script>
-	// Where the cuts land: a smoothed map of dollars cut, with each campus on hover.
+	// Where the cuts land: a smoothed map of dollars cut, with details for the campus
+	// nearest the pointer.
 	import { onMount } from 'svelte';
 	import 'leaflet/dist/leaflet.css';
-	import { int, money } from './format.js';
+	import { int, money, LEVELS } from './format.js';
 	let { schools, cuts, year } = $props();
-	let el, L, map, heat, dots;
+	let el, L, map, heat, dots, ring;
+	let near = $state(null); // campus under the pointer
+	let held = $state(null); // campus kept open by a click, tap or search
 	let ready = $state(false);
 	let layer = $state('all');
 	let metric = $state('total');
@@ -22,11 +25,31 @@
 	// Dollars and students are added up first, then divided.
 	const group = (name, test) => {
 		const set = schools.filter(test);
-		const cut = set.reduce((t, s) => t + (by.get(s.id) ?? 0), 0), students = set.reduce((t, s) => t + s.enr28, 0);
-		return { name, schools: set.length, students, cut, each: students ? (cut * 1e6) / students : 0 };
+		const total = (f) => set.reduce((t, s) => t + f(s), 0);
+		const cut = total((s) => by.get(s.id) ?? 0), students = total((s) => s.enr27), budget = total((s) => s.total);
+		return { name, students, cut, before: budget / students, after: (budget - cut * 1e6) / students };
 	};
 	let needs = $derived(NEED.map((n, i) => group(n, (s) => s.quintile === i + 1)));
 	let regions = $derived(['North', 'East', 'South', 'West'].map((r) => group(r, (s) => s.region === r)));
+
+	// The card always counts every cut, whichever layer the map is showing.
+	let named = $derived([...schools].sort((a, b) => a.name.localeCompare(b.name)));
+	let card = $derived.by(() => {
+		const s = schools.find((x) => x.id === (near ?? held));
+		if (!s) return null;
+		const parts = cuts.layers.map((l) => [l.label, l.by.get(s.id) ?? 0, l.id]).filter(([, v]) => v > 0.0005);
+		const cut = parts.reduce((t, [, v]) => t + v, 0);
+		return { s, parts, cut, closing: parts.some(([, , id]) => id === 'closures'), before: s.total / s.enr27, after: (s.total - cut * 1e6) / s.enr27 };
+	});
+	const points = (v) => (v === 0 ? 'at the state average' : `${Math.abs(v)} points ${v > 0 ? 'above' : 'below'} the state average`);
+	function closest(e, reach) {
+		let best = null, d = reach;
+		for (const s of schools) {
+			const k = map.latLngToContainerPoint(s.ll).distanceTo(e.containerPoint);
+			if (k < d) { d = k; best = s.id; }
+		}
+		return best;
+	}
 
 	onMount(() => {
 		let gone = false;
@@ -36,6 +59,11 @@
 			map = L.map(el, { preferCanvas: true }).fitBounds(L.latLngBounds(schools.map((s) => s.ll)), { padding: [12, 12] });
 			L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 18, className: 'muted', attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors' }).addTo(map);
 			dots = L.layerGroup().addTo(map);
+			ring = L.circleMarker([34, -118], { radius: 9, color: '#211d18', weight: 3, fillColor: '#fff', fillOpacity: 0.35, interactive: false });
+			map.on('zoomend', () => dots.eachLayer((d) => d.setRadius(size())));
+			map.on('mousemove', (e) => { near = closest(e, 45); });
+			map.on('mouseout', () => { near = null; });
+			map.on('click', (e) => { const id = closest(e, 45); held = id === held ? null : id; near = null; });
 			el._leafletMap = map; // test hook, as in DistrictMap
 			ready = true;
 		});
@@ -44,6 +72,7 @@
 
 	const N = 230; // grid cells each way
 	const SIGMA = 0.0125; // degrees of longitude, about 0.7 miles
+	const size = () => Math.max(1.3, Math.min(7, 2.5 + 1.2 * (map.getZoom() - 10)));
 	function draw() {
 		const pts = schools.map((s) => ({ s, p: L.CRS.EPSG3857.project(L.latLng(s.ll)), v: by.get(s.id) ?? 0 }));
 		const deg = L.CRS.EPSG3857.project(L.latLng(0, 1)).x;
@@ -59,7 +88,7 @@
 				for (let i = Math.max(0, Math.floor(cx) - rx); i <= Math.min(N - 1, cx + rx); i++) {
 					const k = Math.exp(-(((i + 0.5 - cx) * dx) ** 2 + ((j + 0.5 - cy) * dy) ** 2) / (2 * sig * sig));
 					cut[j * N + i] += v * k;
-					kids[j * N + i] += s.enr28 * k;
+					kids[j * N + i] += s.enr27 * k;
 				}
 		}
 		// projected meters shrink by cos(latitude); 2.59e6 square meters in a square mile
@@ -84,45 +113,87 @@
 		heat = L.imageOverlay(c.toDataURL(), L.latLngBounds(back(x0, y0), back(x1, y1)), { interactive: false }).addTo(map);
 		dots.clearLayers();
 		for (const { s, v } of pts) {
-			const tip = document.createElement('div');
-			const b = document.createElement('b');
-			b.textContent = s.name;
-			tip.append(b, document.createElement('br'), v > 0.0005 ? `${dollars(v)} cut, about $${int((v * 1e6) / Math.max(1, s.enr28))} per student` : 'No cuts placed here');
-			for (const l of used) if ((l.by.get(s.id) ?? 0) > 0.0005 && used.length > 1) tip.append(document.createElement('br'), `${l.label}: ${dollars(l.by.get(s.id))}`);
-			L.circleMarker(s.ll, { radius: 2.2, color: '#fff', weight: 0.5, fillColor: '#4a443b', fillOpacity: v > 0.0005 ? 0.9 : 0.35 }).bindTooltip(tip).addTo(dots);
+			L.circleMarker(s.ll, { radius: size(), color: '#fff', weight: 0.5, fillColor: '#4a443b', fillOpacity: v > 0.0005 ? 0.9 : 0.35, interactive: false }).addTo(dots);
 		}
 	}
 	const dollars = (v) => (v >= 1 ? money(v) : `$${int(v * 1000)}K`);
 	$effect(() => { by; metric; if (ready) draw(); });
+	$effect(() => { const s = card?.s; if (!ready) return; if (s) ring.setLatLng(s.ll).addTo(map).bringToFront(); else ring.remove(); });
 </script>
 
 <div class="bar">
 	<label>Show <select bind:value={layer}><option value="all">All cuts at schools</option>{#each cuts.layers as l (l.id)}<option value={l.id}>{l.label} ({money(l.total)})</option>{/each}</select></label>
 	<label>Shaded by <select bind:value={metric}><option value="total">Dollars cut per square mile</option><option value="each">Dollars cut per student nearby</option></select></label>
+	<label>School <select value={held ?? ''} onchange={(e) => { held = e.currentTarget.value || null; near = null; const s = schools.find((x) => x.id === held); if (s && ready) map.panTo(s.ll); }}><option value="">Choose or point at the map…</option>{#each named as s (s.id)}<option value={s.id}>{s.name}</option>{/each}</select></label>
 </div>
 <div class="key"><span>$0</span><i></i><span>{metric === 'total' ? `${dollars(peak)} a square mile` : `$${int(peak)} a student`} or more</span></div>
-<div class="map" bind:this={el}></div>
+<div class="two">
+	<div class="map" bind:this={el}></div>
+	<aside>
+		{#if card}
+			{@const s = card.s}
+			<h4>{#if s.cds}<a href="/school/{s.cds}">{s.name}</a>{:else}{s.name}{/if}</h4>
+			<p>{LEVELS[s.level]}{s.charter ? ', affiliated charter' : ''}, {int(s.enr27)} students{s.econ == null ? '' : `, ${Math.round(100 * s.econ)}% low-income`}</p>
+			<h5>Funding per student</h5>
+			{#if card.closing}
+				<p><b>${int(card.before)}</b> in 2026-27. This school closes.</p>
+			{:else}
+				<p class="ba"><span><b>${int(card.before)}</b><small>2026-27</small></span><span>→</span><span><b>${int(card.after)}</b><small>{year}</small></span><span><b>{card.cut ? `−${Math.round((100 * card.cut * 1e6) / s.total)}%` : 'No change'}</b><small>{card.cut ? `−$${int(card.before - card.after)}` : ''}</small></span></p>
+			{/if}
+			{#if card.parts.length}<ul>{#each card.parts as [label, v]}<li><span>{label}</span><span>{dollars(v)}</span></li>{/each}</ul>{/if}
+			<h5>Test scores{s.scores ? `, ${s.scores.year}` : ''}</h5>
+			{#if s.scores}
+				{#each [['English', s.scores.ela], ['Math', s.scores.math]] as [label, [gap, met]]}
+					<p><b>{label}:</b> {gap == null ? 'not reported' : points(gap)}{met == null ? '' : `; ${met}% met the standard`}</p>
+				{/each}
+			{:else}<p>Not reported for this school.</p>{/if}
+			<small>{held === s.id && !near ? 'Click another spot to change schools.' : 'Click to keep this school open.'}</small>
+		{:else}
+			<p>Point at the map, or tap it, to see the nearest school: its students, funding per student before and after, and test scores.</p>
+		{/if}
+	</aside>
+</div>
 <p>
 	Yearly cuts in {year}, compared with 2026-27. SENI follows the district's published amounts for each school in both years. The plan's other cuts and your districtwide layoffs are spread by what each school has now, because nobody has named the people yet. Not on the map: {money(cuts.central)} at the central office{off > 0.05 ? ` and ${money(off)} at independent study and other programs without a campus` : ''}.
+</p>
+<p>
+	Funding per student is each school's whole 2026-27 budget from every source, divided by this fall's students. The second number takes out only the cuts shown here. It leaves out rising costs, enrollment changes and students who arrive from closing schools. Test scores are average scale scores compared with the state average for the same grades.
 </p>
 
 <div class="tables">
 	{#each [['SENI need group', needs], ['Region', regions]] as [title, rows]}
-		<table>
-			<thead><tr><th>{title}</th><th class="n">Students</th><th class="n">Cut</th><th class="n">Per student</th></tr></thead>
-			<tbody>{#each rows as r (r.name)}<tr><th scope="row">{r.name}</th><td class="n">{int(r.students)}</td><td class="n">{money(r.cut)}</td><td class="n">${int(r.each)}</td></tr>{/each}</tbody>
-		</table>
+		<div class="scroll"><table>
+			<thead><tr><th>{title}</th><th class="n">Students</th><th class="n">Cut</th><th class="n">Per student, 2026-27</th><th class="n">{year}</th><th class="n">Change</th></tr></thead>
+			<tbody>{#each rows as r (r.name)}<tr><th scope="row">{r.name}</th><td class="n">{int(r.students)}</td><td class="n">{money(r.cut)}</td><td class="n">${int(r.before)}</td><td class="n">${int(r.after)}</td><td class="n">{r.cut ? `−${((100 * (r.before - r.after)) / r.before).toFixed(1)}%` : '0%'}</td></tr>{/each}</tbody>
+		</table></div>
 	{/each}
 </div>
 
 <style>
 	p { max-width: 48rem; font-size: 0.88rem; color: #52514e; }
 	.bar { display: flex; flex-wrap: wrap; gap: 0.4rem 1.2rem; font-size: 0.88rem; margin: 0.5rem 0; }
-	select { font: inherit; max-width: 100%; }
+	select { font: inherit; max-width: min(100%, 19rem); }
+	.bar label { min-width: 0; max-width: 100%; }
 	.key { display: flex; align-items: center; gap: 0.5rem; font-size: 0.8rem; color: #52514e; margin-bottom: 0.3rem; }
 	.key i { width: 9rem; height: 10px; border-radius: 3px; background: linear-gradient(90deg, rgb(253 226 205), rgb(240 160 110), rgb(200 92 48), rgb(122 40 16)); }
 	.map { height: min(80vh, 620px); border: 1px solid #e8e1d5; border-radius: 10px; isolation: isolate; }
 	.map :global(.muted) { filter: grayscale(0.85) opacity(0.75); }
+	.scroll { overflow-x: auto; max-width: 100%; }
+	.two { display: grid; grid-template-columns: minmax(0, 1fr) 17.5rem; gap: 1rem; }
+	aside { background: #fff; border: 1px solid #e8e1d5; border-radius: 10px; padding: 0.7rem 0.9rem; font-size: 0.88rem; min-height: 19rem; }
+	aside p { margin: 0.2rem 0; font-size: inherit; }
+	h4 { margin: 0; font-size: 1rem; }
+	h5 { margin: 0.7rem 0 0.1rem; font-size: 0.8rem; color: #6f6a61; }
+	.ba { display: flex; gap: 0.6rem; align-items: baseline; }
+	.ba b { font-size: 1.05rem; color: #211d18; }
+	.ba small { display: block; }
+	small { color: #6f6a61; font-size: 0.76rem; }
+	ul { list-style: none; padding: 0; margin: 0.3rem 0; }
+	li { display: flex; justify-content: space-between; gap: 0.6rem; }
+	a { color: #1c5cab; }
+	.map { cursor: crosshair; }
+	@media (max-width: 560px) { table { font-size: 0.78rem; } th, td { padding-right: 0.45rem; } }
+	@media (max-width: 760px) { .two { grid-template-columns: minmax(0, 1fr); } .map { height: 55vh; } aside { min-height: 17rem; } }
 	.tables { display: flex; flex-wrap: wrap; gap: 1rem 2.5rem; }
 	table { border-collapse: collapse; font-size: 0.87rem; }
 	th, td { padding: 0.25rem 0.9rem 0.25rem 0; border-bottom: 1px solid #f0eadf; text-align: left; font-weight: 500; }
