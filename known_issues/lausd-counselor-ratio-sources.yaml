@@ -1,0 +1,14 @@
+id: lausd-counselor-ratio-sources
+dataset: lausd_budget
+years: [2027, 2028]
+kind: source-conflict
+title: Two high school counselor ratios for July 2027
+description: >
+  The April 1, 2026 package of the UTLA agreement prints 275 students per high school
+  counselor from July 1, 2027. LAUSD's 2027-28 staffing bulletin, which cites the same
+  article, uses a table that matches 335, and UTLA's own summary says 335.
+evidence: >
+  Agreement package, Article XVIII section 5.1; Senior High Staffing Ratios FY 2027-28,
+  counselor table (0.5 to 167 students, 1 to 502, 2 to 837); UTLA tentative agreement page.
+handling: >
+  The budget game uses 335. Both values are stated on the method page.

@@ -16,6 +16,8 @@ export function newState(start = 'district') {
 		plan: {}, // line id → [amount 2027-28, amount 2028-29]; absent = district's amount
 		furlough: { days: start === 'none' ? [0, 0] : [0, 5], school: [0, 0], group: 'all' },
 		rif: [true, true, true], // does the board approve the plan's own layoff notices, by year
+		more: zero(), // $M a year to cut beyond the plan's layoffs, starting that year; below 0 trims them
+		unlock: false, // may the player cut job by job, past what contracts allow
 		cuts: [], // {job, fund, scope: {type: 'district'|'region'|'school', key}, save ($M a year) or fte, year}
 		seniority: true,
 		attrition: 0, // % of positions a year left empty when someone leaves
@@ -52,32 +54,52 @@ const voted = (v, rif, now = 0) => {
 	for (let y = 0; y < 3; y++) if (!rif[y]) out[y] = Math.min(v[y], y ? out[y - 1] : now);
 	return out;
 };
-const layoffLines = (data, state) => [
-	...data.plan.filter((l) => l.auth === 'layoff').map((l) => ({ id: l.id, label: l.label, raw: planAmounts(l, state), now: l.amounts[0], per: data.plan_positions[l.id] })),
-	{ id: 'bsapmore', label: 'Rest of the Black Student Achievement Plan', raw: [...state.programs.bsap], now: 0, per: data.plan_positions.bsap }
+/** The plan's layoff lines by year, after any trim. A trim takes the same share of every
+ * line's new cuts that year, and it lasts. */
+function trimmed(data, state) {
+	const lines = data.plan.filter((l) => l.auth === 'layoff').map((l) => ({ l, raw: planAmounts(l, state), out: [] }));
+	for (let y = 0; y < 3; y++) {
+		const step = ({ l, raw }) => raw[y] - (y ? raw[y - 1] : l.amounts[0]);
+		const fresh = sum(lines.map((x) => Math.max(0, step(x))));
+		const keep = fresh > 0 ? Math.max(0, 1 + Math.min(0, state.more[y]) / fresh) : 1;
+		for (const x of lines) x.out[y] = step(x) > 0 ? (y ? x.out[y - 1] : x.l.amounts[0]) + step(x) * keep : Math.min(x.raw[y], y ? x.out[y - 1] : Infinity);
+	}
+	return new Map(lines.map((x) => [x.l.id, x.out]));
+}
+const layoffLines = (data, state, levels = trimmed(data, state)) => [
+	...data.plan.filter((l) => l.auth === 'layoff').map((l) => ({ id: l.id, label: l.label, raw: levels.get(l.id), now: l.amounts[0], per: data.plan_positions[l.id] })),
+	{ id: 'bsapmore', label: 'Rest of the Black Student Achievement Plan', raw: [...state.programs.bsap], now: 0, per: data.plan_positions.bsapmore }
 ];
 /** What the board votes on in year index y: plan cuts that are new that year and need
  * layoffs, in $M, with the estimated positions they close. */
+/** SENI dollars that stop buying positions. Part of what is left of SENI goes to campus
+ * aides instead of to schools, so schools lose a little more than the net cut. */
+const gross = (data, id, v) => (id === 'seni2' && v > 0 ? Math.max(v, Math.min(data.staffing_rules.seni_before, v + data.staffing_rules.supervision)) : v);
 export function planLayoffs(data, state, y) {
 	const lines = layoffLines(data, state)
-		.map((l) => ({ id: l.id, label: l.label, per: sum(Object.values(l.per)), amount: Math.max(0, l.raw[y] - (y ? voted(l.raw, state.rif, l.now)[y - 1] : l.now)) }))
+		.map((l) => ({ id: l.id, label: l.label, per: l.per, before: y ? voted(l.raw, state.rif, l.now)[y - 1] : l.now, amount: Math.max(0, l.raw[y] - (y ? voted(l.raw, state.rif, l.now)[y - 1] : l.now)) }))
 		.filter((l) => l.amount > 0.05)
-		.map((l) => ({ ...l, positions: l.amount * l.per }));
-	return { lines, amount: sum(lines.map((l) => l.amount)), positions: sum(lines.map((l) => l.positions)) };
+		.map((l) => {
+			const dollars = gross(data, l.id, l.before + l.amount) - gross(data, l.id, l.before);
+			return { ...l, jobs: Object.entries(l.per).map(([job, per]) => [job, dollars * per]), positions: dollars * sum(Object.values(l.per)) };
+		});
+	const jobs = {};
+	for (const l of lines) for (const [job, n] of l.jobs) jobs[job] = (jobs[job] ?? 0) + n;
+	return { lines, jobs, amount: sum(lines.map((l) => l.amount)), positions: sum(lines.map((l) => l.positions)) };
 }
 /** Savings beyond 2026-27 from each plan line that closes positions: the ones that need a
  * vote, plus the rest of the SENI cut adopted in 2025, which the district doesn't mark. */
 function landed(data, state) {
 	const seni = data.plan.find((l) => l.id === 'seni1');
 	return [
-		...layoffLines(data, state).map((l) => ({ id: l.id, per: l.per, d: voted(l.raw, state.rif, l.now).map((v) => Math.max(0, v - l.now)) })),
+		...layoffLines(data, state).map((l) => ({ id: l.id, per: l.per, d: voted(l.raw, state.rif, l.now).map((v) => Math.max(0, v - l.now)), buys: voted(l.raw, state.rif, l.now).map((v) => Math.max(0, gross(data, l.id, v) - gross(data, l.id, l.now))) })),
 		{ id: 'seni1', per: data.plan_positions.seni1, d: planAmounts(seni, state).map((v) => Math.max(0, v - seni.amounts[0])) }
 	];
 }
 /** Estimated positions the plan closes after 2026-27, by year and job. */
 export function planCuts(data, state) {
 	const out = YEARS.map(() => ({}));
-	for (const l of landed(data, state)) for (const [job, per] of Object.entries(l.per)) l.d.forEach((v, i) => (out[i][job] = (out[i][job] ?? 0) + v * per));
+	for (const l of landed(data, state)) for (const [job, per] of Object.entries(l.per)) (l.buys ?? l.d).forEach((v, i) => (out[i][job] = (out[i][job] ?? 0) + v * per));
 	return out;
 }
 export const planPositions = (data, state) => planCuts(data, state).map((c) => sum(Object.values(c)));
@@ -348,6 +370,63 @@ export function closureEffects(data, schools, state) {
 	return out;
 }
 
+/** Fewest central office positions: the same share of what the plan leaves as other open jobs. */
+export function floorFor(data, job) {
+	if (job !== 'central') return data.floors[job];
+	const line = data.plan.find((l) => l.id === 'central_positions');
+	const left = pool(data, [], { job, scope: { type: 'district' } }) - line.amounts[1] * data.plan_positions.central_positions.central;
+	return { table: left, floor: left * (1 - data.staffing_rules.open_job_limit), contract: false };
+}
+
+/** Spread $M of cuts over the jobs contracts leave open: [[job, positions], …]. Positions
+ * above the staffing tables go first, then jobs down to their floors, each in proportion
+ * to what it has to give. Room is measured after all of the plan's cuts, in every year, so
+ * the same position is never cut twice. */
+function allowedCuts(data, schools, state, target, used, plan, y, teachersOut) {
+	const jobs = [...Object.keys(data.jobs).filter((j) => data.jobs[j].funds.gf_unres), 'central'].map((job) => {
+		const { table, floor } = floorFor(data, job);
+		const planned = plan[2][job] ?? 0;
+		const left = pool(data, schools, { job, fund: 'gf_unres', scope: { type: 'district' } }) - planned - used(job);
+		const before = (plan[y][job] ?? 0) + (job === 'teachers' ? teachersOut : used(job));
+		const worth = (k) => layoffValue(data, job, 'gf_unres', before, k, state.seniority);
+		const extra = Math.max(0, left - table), all = Math.max(0, left - floor);
+		return { job, extra, all, worth };
+	});
+	const first = sum(jobs.map((j) => j.worth(j.extra)));
+	const total = sum(jobs.map((j) => j.worth(j.all)));
+	const a = first > 0 ? Math.min(1, target / first) : 1;
+	const b = total > first ? Math.min(1, Math.max(0, target - first) / (total - first)) : 0;
+	return jobs
+		.filter((j) => j.all > 0)
+		.map((j) => [j.job, positionsFor(j.worth, a * j.worth(j.extra) + b * (j.worth(j.all) - j.worth(j.extra)), j.all)])
+		.filter(([, n]) => n > 1e-6);
+}
+
+/** New layoff savings in the district's own plan for year index y, before any trim. */
+export const planNew = (data, state, y) => planLayoffs(data, { ...state, more: state.more.map((v, i) => (i === y ? 0 : v)) }, y).amount;
+/** The plan's layoff savings ($M) in year index y that a number of notices covers. */
+export function planCovered(data, state, y, notices) {
+	const at = (m) => planLayoffs(data, { ...state, rif: [true, true, true], more: state.more.map((v, i) => (i === y ? m : v)) }, y);
+	const full = at(0);
+	if (Math.ceil(full.positions - 1e-6) <= notices) return full.amount;
+	let lo = -full.amount, hi = 0;
+	for (let i = 0; i < 40; i++) { const mid = (lo + hi) / 2; if (Math.ceil(at(mid).positions - 1e-6) <= notices) lo = mid; else hi = mid; }
+	return at(lo).amount;
+}
+/** The most that can be added in year index y without breaking a contract. */
+export function maxMore(data, schools, state, y) {
+	const r = run(data, schools, { ...state, more: state.more.map((v, i) => (i === y ? 1e6 : v)) });
+	return Math.floor(sum(r.cuts.list.filter((c) => c.auto && c.year === YEARS[y]).map((c) => c.saved)));
+}
+/** Turning the lock back on drops every choice that can break a contract. */
+export function setUnlock(data, state, on) {
+	if (on) return { unlock: true };
+	const base = newState(state.start);
+	// A plan vote the board rejected stays rejected: the lever goes to zero for that year.
+	const more = state.more.map((v, y) => (state.rif[y] ? v : -planNew(data, state, y)));
+	return { unlock: false, more, cuts: [], classSize: base.classSize, rif: base.rif, attrition: 0, programs: { ...state.programs, bsap: zero() } };
+}
+
 /** Positions in 2026-27 for one cut's scope, before any cuts. */
 export function pool(data, schools, cut) {
 	if (cut.job === 'central') {
@@ -384,15 +463,15 @@ function cutEffects(data, schools, state, closures) {
 	const own = YEARS.map(() => ({})); // the player's layoffs from unrestricted jobs, to date
 	const noticeLeft = (state.notices ?? []).map((n) => (n ? { ...n } : null));
 	const bands = state.classSize;
-	const cuts = [...state.cuts];
+	const manual = [...state.cuts];
 	for (const b of ['k3', 'g46', 'g68', 'g912']) {
 		if (bands[b] > 0)
-			cuts.push({
+			manual.push({
 				job: 'teachers', fund: 'gf_unres', scope: { type: 'district' }, band: b, year: YEARS[bands.year],
 				fte: data.teaching.bands[b] * (bands[b] / (data.class_size[b] + bands[b]))
 			});
 	}
-	for (const c of cuts.sort((a, b) => a.year - b.year)) {
+	const apply = (c) => {
 		const y = YEARS.indexOf(c.year);
 		const key = `${c.job}:${c.fund}`;
 		const closed = c.fund === 'gf_unres' ? (closures.fte[2][c.job] ?? 0) : 0;
@@ -435,7 +514,11 @@ function cutEffects(data, schools, state, closures) {
 		}
 		layoffs[y] += laid;
 		list.push({ ...c, applied: quiet + laid, laid, quiet, blocked, capped, saved });
-	}
+	};
+	YEARS.forEach((year, y) => {
+		manual.filter((c) => c.year === year).forEach(apply);
+		if (state.more[y] > 0) allowedCuts(data, schools, state, state.more[y], (job) => used[`${job}:gf_unres`] ?? 0, plan, y, teachersOut).forEach(([job, n]) => apply({ job, fund: 'gf_unres', scope: { type: 'district' }, year, fte: n, auto: true }));
+	});
 	// Who is left in each unrestricted job after the plan, closures and these cuts
 	const staff = YEARS.map((_, i) => Object.fromEntries([...Object.keys(data.jobs).filter((j) => data.jobs[j].funds.gf_unres), 'central'].map((job) => {
 		const start = pool(data, schools, { job, fund: 'gf_unres', scope: { type: 'district' } });
@@ -456,11 +539,12 @@ export function run(data, schools, state) {
 	};
 
 	// 1. The district's own plan lines
+	const levels = trimmed(data, state);
 	for (const line of data.plan) {
 		if (line.id === 'furlough') continue;
 		let now = planAmounts(line, state);
 		if (line.id === 'consolidation' && state.closures.length && !state.plan.consolidation) now = zero();
-		if (line.auth === 'layoff') now = voted(now, state.rif, line.amounts[0]);
+		if (line.auth === 'layoff') now = voted(levels.get(line.id), state.rif, line.amounts[0]);
 		const d = add(now, districtAmounts(line), -1);
 		push(`plan:${line.id}`, 'plan', line.label, d, {
 			spending: !['fund17', 'state_budget', 'attendance93', 'opeb_withdraw', 'federal_release', 'earmarks', 'carryover'].includes(line.id),
@@ -604,7 +688,7 @@ export function withCut(cuts, job, fund, scope, year, save) {
 	return save > 0 ? [...rest, { job, fund, scope, save, year }] : rest;
 }
 /** What one cut does: {applied, laid, saved, …}, or null. */
-export const cutResult = (result, ...at) => result.cuts.list.find((c) => !c.band && sameCut(c, ...at)) ?? null;
+export const cutResult = (result, ...at) => result.cuts.list.find((c) => !c.band && !c.auto && sameCut(c, ...at)) ?? null;
 /** The most one cut can save: every position there is, or every position given notice. */
 export function maxSaving(data, schools, state, ...at) {
 	const r = run(data, schools, { ...state, cuts: withCut(state.cuts, ...at, 1e6) });
@@ -644,6 +728,8 @@ export function decode(text) {
 			const same = k === 'notices' ? Array.isArray(diff[k]) : Array.isArray(base[k]) === Array.isArray(diff[k]) && typeof base[k] === typeof diff[k];
 			if (same) base[k] = base[k] && typeof base[k] === 'object' && !Array.isArray(base[k]) ? { ...base[k], ...diff[k] } : diff[k];
 		}
+		// Links made before the lock existed keep working.
+		if (base.cuts.length || ['k3', 'g46', 'g68', 'g912'].some((b) => base.classSize[b] > 0) || base.rif.includes(false) || base.programs.bsap.some(Boolean) || base.attrition) base.unlock = true;
 		return base;
 	} catch {
 		return null;
@@ -679,7 +765,7 @@ export function cutsBySchool(data, schools, state, result, y) {
 	]);
 	spread('bsap', 'BSAP and HEET', [{ v: amount.bsap + amount.heet + amount.bsapmore, weight: (s) => s.bsap27, total: F.bsap27 }]);
 	spread('other', 'Norm positions and charter grant', [
-		{ v: amount.norm, weight: staffed() },
+		{ v: amount.norm, weight: (s) => staffed('administrators')(s) + staffed('clerical')(s) },
 		{ v: amount.charter_grant, weight: (s) => s.enr28, only: (s) => s.charter }
 	]);
 	spread('own', 'Your layoffs', result.cuts.list.filter((c) => c.job !== 'central' && c.year <= YEARS[y]).map((c) => ({

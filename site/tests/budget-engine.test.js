@@ -283,6 +283,7 @@ test('a shared link keeps the notices sent and the board votes', () => {
 	const s = B.newState();
 	s.notices = [{ teachers: 40, plan: 3884 }, null, null];
 	s.rif = [true, false, true];
+	s.unlock = true;
 	assert.deepEqual(B.decode(B.encode(s)), s);
 });
 
@@ -319,4 +320,62 @@ test('the map places every dollar cut at schools, or says it is off the map', ()
 		const east = new Set(schools.filter((x) => x.region === 'East').map((x) => x.id));
 		assert.ok([...of.own.by].filter(([id]) => !east.has(id)).length > 100);
 	}
+});
+
+test("the plan's layoffs add up by job and leave contract staffing alone", () => {
+	const s = B.newState();
+	const v = B.planLayoffs(data, s, 0);
+	near(Object.values(v.jobs).reduce((a, b) => a + b, 0), v.positions, 1e-6);
+	assert.ok(!v.jobs.health && !v.jobs.librarian); // a nurse at every school, a librarian at every secondary
+	assert.ok(!data.plan_positions.bsap.counseling && !data.plan_positions.charter_grant.teachers);
+	// SENI loses the cut plus the part of the remainder that goes to campus aides.
+	const seni = v.lines.find((l) => l.id === 'seni2');
+	near(seni.positions, 420 * Object.values(data.plan_positions.seni2).reduce((a, b) => a + b, 0), 1e-6);
+	// By the second year all $500M is gone, and no more than that.
+	near(seni.positions + B.planLayoffs(data, s, 1).positions, 500 * Object.values(data.plan_positions.seni2).reduce((a, b) => a + b, 0), 1e-6);
+});
+
+const left = (r, i, job) => { const s = r.cuts.staff[i][job]; return s.left + s.byClosures; };
+test('the cost-cut lever never goes below a contract floor, in any year or order', () => {
+	for (const start of ['district', 'none']) for (const more of [[1e6, 0, 0], [0, 1e6, 0], [0, 0, 1e6], [150, 150, 150]]) {
+		const s = B.newState(start);
+		s.more = more;
+		const r = B.run(data, schools, s);
+		for (const i of [0, 1, 2]) for (const job of [...Object.keys(data.floors), 'central']) {
+			const { floor } = B.floorFor(data, job);
+			const planOnly = B.run(data, schools, B.newState(start)).cuts.staff[i][job].left;
+			assert.ok(left(r, i, job) >= Math.min(floor, planOnly) - 0.01, `${start} ${more} ${job} ${i}: ${left(r, i, job)} < ${floor}`);
+		}
+	}
+});
+test('the lever saves what it says and stops at the most it can', () => {
+	const s = B.newState();
+	const most = B.maxMore(data, schools, s, 0);
+	const added = (m) => { const r = B.run(data, schools, { ...B.newState(), more: [m, 0, 0] }); return r.cuts.d; };
+	for (const m of [10, 100, most]) near(added(m)[0], m, 0.5);
+	near(added(1e4)[0], most, 1);
+	near(added(100)[2], added(100)[0]); // cuts last
+	// nothing is left for later years once the first year takes it all
+	assert.ok(B.maxMore(data, schools, { ...s, more: [most, 0, 0] }, 1) <= 1);
+});
+test("pulling the lever down trims the plan's layoffs for good", () => {
+	const s = B.newState();
+	const full = B.planNew(data, s, 0);
+	s.more = [-full / 2, 0, 0];
+	const r = B.run(data, schools, s);
+	near(B.planLayoffs(data, s, 0).amount, full / 2);
+	near(B.planLayoffs(data, s, 1).amount, B.planNew(data, B.newState(), 1));
+	near(r.inYear[0], -full / 2);
+	near(r.inYear[1], -full / 2);
+	s.more = [-1e6, 0, 0];
+	near(B.planLayoffs(data, s, 0).amount, 0);
+});
+test('locking the contracts again clears what the lock protects', () => {
+	const s = { ...B.newState(), unlock: true, cuts: [{ job: 'health', fund: 'gf_unres', scope: { type: 'district' }, save: 50, year: 2028 }], rif: [false, true, true] };
+	s.classSize = { ...s.classSize, k3: 2 };
+	Object.assign(s, B.setUnlock(data, s, false));
+	const r = B.run(data, schools, s);
+	assert.equal(r.cuts.list.length, 0);
+	near(B.planLayoffs(data, s, 0).amount, 0);
+	assert.ok(B.decode(B.encode({ ...B.newState(), cuts: [{ job: 'health', fund: 'gf_unres', scope: { type: 'district' }, save: 5, year: 2028 }] })).unlock);
 });

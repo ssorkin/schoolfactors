@@ -1,7 +1,9 @@
 <script>
 	import { YEARS, FY, pool, costPerPosition, augustWindow, cutAt, withCut, cutResult } from './engine.js';
 	import { int, money } from './format.js';
-	let { data, schools, game = $bindable(), result, open } = $props();
+	import CostCut from './CostCut.svelte';
+	import Unlock from './Unlock.svelte';
+	let { data, schools, game = $bindable(), result, open, turns = false } = $props();
 	let scopeType = $state('district');
 	let region = $state('North');
 	let school = $state('');
@@ -17,8 +19,16 @@
 	const BANDS = { k3: ['Grades K-3', 2], g46: ['Grades 4-6', 8], g68: ['Middle school', 8], g912: ['High school', 8] };
 	const where = (s) => s.type === 'district' ? 'districtwide' : s.type === 'region' ? `${s.key} region` : schools.find((x) => x.id === s.key)?.name;
 	const who = (c) => (c.job === 'central' ? 'Central office' : data.jobs[c.job].label);
+	let planYear = $state(0);
 </script>
 
+{#if !turns}
+<div class="bar"><label>Year <select bind:value={planYear}>{#each YEARS as y, i}<option value={i}>{FY[y]}</option>{/each}</select></label> <small>Each year's cuts last, so later years add to earlier ones.</small></div>
+{#key planYear}<CostCut {data} {schools} bind:game {result} y={planYear} disabled={!open.includes(planYear)} reopened={game.unlock} />{/key}
+<Unlock {data} bind:game />
+{/if}
+{#if game.unlock}
+<h3>Cut by job</h3>
 <p>
 	Enter how much to save each year, in $ millions. The game shows how many full-time positions that takes. Cuts last from the year you pick. Layoffs go by seniority, so the first to go are the newest and cost less than average. Each teacher saves more as cuts reach people with more years. Only positions paid from unrestricted money, or from special education (which unrestricted money tops up), close this gap.
 </p>
@@ -61,10 +71,10 @@
 	{/each}
 </div>
 
-{#if result.cuts.list.length}
+{#if result.cuts.list.some((c) => !c.auto)}
 	<h3>Your cuts</h3>
 	<ul>
-		{#each result.cuts.list as c}
+		{#each result.cuts.list.filter((c) => !c.auto) as c}
 			<li>
 				{#if c.band}{BANDS[c.band][0]} classes +{game.classSize[c.band]}{:else}{who(c)}, {where(c.scope)}{/if}, {FY[c.year]}:
 				<b>{int(c.applied)} positions, {money(c.saved)} a year</b>
@@ -75,6 +85,7 @@
 			</li>
 		{/each}
 	</ul>
+{/if}
 {/if}
 {#each open as y}{#if augustWindow(data, game, y)}<p class="flag">Funding per student would rise less than 2% in {FY[YEARS[y]]}, so state law opens a second layoff window, until August 15.</p>{/if}{/each}
 

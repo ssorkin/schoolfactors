@@ -44,7 +44,7 @@
 	let done = $derived(play && play.turn >= 6);
 	let open = $derived(done ? [] : [0, 1, 2].filter((y) => y >= y0));
 	let rows = $derived(checks(data));
-	let tabs = $derived(play ? TABS.filter(([k]) => k !== 'closures' && k !== 'where') : TABS); // those are steps in each turn
+	let tabs = $derived(play ? TABS.filter(([k]) => k !== 'closures' && k !== 'where' && (k !== 'layoffs' || game.unlock)) : TABS); // those are steps in each turn
 	$effect(() => { if (!tabs.some(([k]) => k === tab)) tab = 'plan'; });
 	let pinned = $state(0);
 	let whereYear = $state(0);
@@ -250,9 +250,11 @@
 		<h3>Cut more</h3>
 		<Lever label="Central contracts and supplies" auth="board" note="The district says {money(data.assumptions.central_nonlabor_left.value)} is left after its own cuts, outside utilities, insurance and required services." values={game.programs.nonlabor} max={data.assumptions.central_nonlabor_left.value} step={5} fmt={M} {open} set={arr(game.programs, 'nonlabor')} />
 		<Lever label="Transportation" auth="board" note="The 2025-26 budget was {money(data.assumptions.transportation.value)}. Much of it is required for students with disabilities, and the district does not say how much." values={game.programs.transport} max={data.assumptions.transportation.value} step={5} fmt={M} {open} set={arr(game.programs, 'transport')} />
-		<Lever label="Rest of the Black Student Achievement Plan" auth="layoff" note="About {money(data.assumptions.bsap_left.value)} remains after the district's cut." values={game.programs.bsap} max={data.assumptions.bsap_left.value} step={5} fmt={M} open={noticeOpen} set={arr(game.programs, 'bsap')} />
+		{#if game.unlock}
+			<Lever label="Rest of the Black Student Achievement Plan" auth="layoff" note="About {money(data.assumptions.bsap_left.value)} remains after the district's cut." values={game.programs.bsap} max={data.assumptions.bsap_left.value} step={5} fmt={M} open={noticeOpen} set={arr(game.programs, 'bsap')} />
+		{/if}
 	{:else if tab === 'layoffs'}
-		{#if schools.length}<Layoffs {data} {schools} bind:game {result} {open} />{:else}<p>Loading schools…</p>{/if}
+		{#if schools.length}<Layoffs {data} {schools} bind:game {result} {open} turns={!!play} />{:else}<p>Loading schools…</p>{/if}
 	{:else if tab === 'pay'}
 		<Lever label="Furlough days" auth="bargaining" note="Each day saves {money(data.assumptions.furlough_day.value)} if every employee takes it. The district counts on five in 2028-29." values={game.furlough.days} years={[0, 1]} {open} max={15} fmt={(v) => `${v} days`} district={[0, 5]} set={(y, v) => (game.furlough.days[y] = v)} />
 		<label class="row">Who takes them <select bind:value={game.furlough.group} disabled={!open.includes(1)}><option value="all">Everyone</option><option value="certificated">Teachers and other certificated staff</option><option value="classified">Classified staff</option></select></label>

@@ -36,6 +36,12 @@ sources:
   budget_dev:
     title: 2027-28 budget development resources (ECAST, norm tables, rate sheet, benefit rates)
     url: https://schoolfiscalservices.lausd.org/apps/pages/20272028BD
+  staffing:
+    title: 2027-28 staffing bulletins and General Fund School Program Manual (Dec 2026)
+    url: https://schoolfiscalservices.lausd.org/apps/pages/20272028BD
+  utla:
+    title: UTLA and LAUSD 2025-28 tentative agreement package (Apr 2026)
+    url: https://utla.net/app/uploads/2026/04/LAUSD-to-UTLA-2025-28-CBA-MOU-TA-4.1.2026-package-compressed.pdf
   sacs:
     title: CDE district finance actuals, SACS unaudited actuals (2011-12 to 2024-25)
     url: https://www.cde.ca.gov/ds/fd/fd/
@@ -213,3 +219,18 @@ class_size: {k3: 22, g46: 25, g68: 25, g912: 28.75, source: budget_dev, page: Cl
 aide_norms:
   elementary: [[200, 2], [400, 2], [600, 3], [99999, 3]]
   secondary: [[300, 3], [500, 3], [700, 3], [1000, 4], [1300, 5], [1600, 6], [99999, 7]]
+
+# Staffing that agreements and district rules require in 2027-28, used to estimate where
+# the plan's layoffs land. Counselor ratios: [2026-27, 2027-28] students per counselor; the
+# 2027-28 values are the district's staffing tables. The agreement package prints 275 for
+# high schools in July 2027; the tables and UTLA's summary both use 335.
+# Community representatives: need groups added in 2027-28 and 2028-29 (training, slide 19).
+# Supervision: $M from the remaining SENI allocation for campus aides (training, slide 8).
+staffing_rules:
+  counselor_ratio: {m: [450, 400], h: [375, 335]}
+  community_rep_phases: [[2, 3], [4, 5]]
+  supervision: 20
+  seni_before: 500
+  # Our assumption, not a rule: the most the game takes from a job that has no contract
+  # minimum we could find, as a share of what the staffing tables provide.
+  open_job_limit: 0.25

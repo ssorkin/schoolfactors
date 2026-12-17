@@ -297,13 +297,18 @@ def pools() -> dict:
     return out
 
 
-def plan_positions(cur: dict) -> dict[str, dict[str, float]]:
+def plan_positions(cur: dict, schools: list[dict]) -> dict[str, dict[str, float]]:
     """Estimated positions by job per $1M of each plan line that closes positions.
 
-    SENI, BSAP and HEET use what schools bought with that money in 2026-27, so the part
-    spent on supplies and contracts counts as no positions. Norm positions use the average
-    school position. The charter grant uses the mix of all core school spending.
-    Central office and police use the district's own figure (400 positions, $73.5M).
+    Contracts and staffing rules set class sizes, counselor ratios, nurses and librarians,
+    and those are paid from norm money, so each cut lands on what is left:
+    - SENI and HEET: what schools bought with that money in 2026-27. The part spent on
+      supplies and contracts counts as no positions.
+    - BSAP: the same, without the attendance counselors, social workers, counselors and
+      restorative justice teachers promised in the BSAP agreement with UTLA.
+    - Charter grant: the SENI mix without teachers, whom the district now pays centrally.
+    - Norm: assistant principals and office staff, counted from the staffing tables.
+    - Central office and police: the district's own figure (400 positions, $73.5M).
     """
     df = _table("school_budget")
 
@@ -314,22 +319,83 @@ def plan_positions(cur: dict) -> dict[str, dict[str, float]]:
         fte = dict(sub.group_by("line").agg(pl.col("fte").sum()).iter_rows())
         return {j: round(fte[j] / dollars, 4) for j in JOBS if fte.get(j)}
 
+    seni, bsap = mix("seni"), mix("bsap_heet")
+    promised = ("counseling", "coordinators")
+    open_share = 1 - (
+        df.filter((pl.col("fund") == "bsap_heet") & pl.col("line").is_in(promised))["budget"].sum()
+        / df.filter((pl.col("fund") == "bsap_heet") & (pl.col("line") == "total"))["budget"].sum()
+    )
+    norm_cut = next(line["amounts"][1] for line in cur["plan"] if line["id"] == "norm")
     c = cur["assumptions"]["central_position"]
     central = round(c["positions"] / c["savings"], 3)
     out = {
-        "seni1": mix("seni"),
-        "seni2": mix("seni"),
-        "bsap": mix("bsap_heet"),
-        "heet": mix("bsap_heet"),
-        "norm": mix("gf_unres", jobs_only=True),
-        "charter_grant": mix("gf_unres"),
+        "seni1": seni,
+        "seni2": seni,
+        "bsap": {j: round(v / open_share, 4) for j, v in bsap.items() if j not in promised},
+        "heet": bsap,
+        "norm": {j: round(n / norm_cut, 4) for j, n in norm_closures(schools, cur).items()},
+        "charter_grant": {j: v for j, v in seni.items() if j != "teachers"},
         "central_positions": {"central": central},
         "police": {"police": central},
     }
     need = {line["id"] for line in cur["plan"] if line["auth"] == "layoff"} | {"seni1"}
     if need != set(out):
         raise ValueError(f"layoff plan lines without a position estimate: {need ^ set(out)}")
+    # Cutting past the district's amount would reach the promised positions too.
+    return out | {"bsapmore": bsap}
+
+
+def _norm(table: list, n: float) -> float:
+    return next((fte for lo, hi, fte in table if lo <= max(n, 1) <= hi), table[-1][2])
+
+
+def norm_closures(schools: list[dict], cur: dict) -> dict[str, float]:
+    """Positions lost because 2027-28 tables ask for 100 more students per position.
+
+    Counts assistant principals and office staff at each school's 2027-28 enrollment, then
+    again with 100 more students, which is where the 2026-27 tables would have put it.
+    """
+    t = cur["norms"]
+    out = {"administrators": 0.0, "clerical": 0.0}
+    for s in schools:
+        if s["special"]:
+            continue
+        admin = t["admin_elementary" if s["level"] == "e" else "admin_secondary"]
+        office = t[{"e": "clerical_elementary", "m": "clerical_middle"}.get(s["level"],
+                                                                          "clerical_high")]
+        for job, table in (("administrators", admin), ("clerical", office)):
+            out[job] += _norm(table, s["enr28"] + 100) - _norm(table, s["enr28"])
     return out
+
+
+def required_positions(schools: list[dict], cur: dict) -> dict[str, list[float]]:
+    """New positions that agreements and staffing rules require, [2027-28, 2028-29, 2029-30].
+
+    Counselor ratios tighten in July 2027. Community representatives (6 hours, 0.75 of a
+    position) phase in by need group at schools with 200 or more students. Campus aides
+    come from the $20M the board set aside for supervision.
+    """
+    r = cur["staffing_rules"]
+
+    def counselors(n: float, ratio: float) -> float:
+        """One per `ratio` students, rounded half up; half a position at the smallest."""
+        return 0.5 if n <= ratio / 2 else int((n + ratio / 2 - 1e-9) // ratio)
+
+    added = sum(
+        counselors(s["enr28"], r["counselor_ratio"][s["level"]][1])
+        - counselors(s["enr28"], r["counselor_ratio"][s["level"]][0])
+        for s in schools
+        if s["level"] in r["counselor_ratio"]
+    )
+    reps = [
+        0.75 * sum(s["quintile"] in phase and s["enr28"] >= 200 for s in schools)
+        for phase in r["community_rep_phases"]
+    ]
+    aide = cur["jobs"]["other_classified"]["funds"]["gf_unres"]["avg_cost"] / 1e6
+    return {
+        "counseling": [added, 0, 0],
+        "other_classified": [round(r["supervision"] / aide + reps[0], 1), reps[1], 0],
+    }
 
 
 def school_funds() -> dict[str, int]:
@@ -522,6 +588,43 @@ def add_central_estimate(con, schools: list[dict]) -> dict:
     }
 
 
+def staffing_floors(schools: list[dict], cur: dict) -> dict[str, dict]:
+    """The fewest positions each unrestricted job can have without breaking a contract.
+
+    `table` is what the staffing rules provide: positions paid from norm money, plus the
+    counselors, attendance counselors, social workers and restorative justice teachers
+    promised to BSAP schools. Everything above it is extra. `floor` equals `table` where a
+    contract or state law sets staffing. Elsewhere the game stops after open_job_limit.
+    """
+    df = _table("school_budget")
+    keep = 1 - cur["staffing_rules"]["open_job_limit"]
+    fte = {
+        (j, f): n
+        for j, f, n in df.group_by("line", "fund").agg(pl.col("fte").sum()).iter_rows()
+    }
+    protected = {"teachers", "counseling", "health", "librarian", "aides", "teacher_auxiliary",
+                 "roc_rop"}
+    reps = 0.75 * sum(s["quintile"] == 1 and s["enr28"] >= 200 for s in schools)
+    out = {}
+    for job in cur["jobs"]:
+        norm = fte.get((job, "gf_unres"), 0)
+        promised = fte.get((job, "bsap_heet"), 0) if job in ("counseling", "coordinators") else 0
+        if job in protected:
+            floor = norm
+        elif job == "administrators":
+            floor = max(len(schools), keep * norm)  # a principal at every school
+        elif job == "other_classified":
+            floor = reps + keep * (norm - reps)  # community reps are in the SEIU agreement
+        else:
+            floor = keep * norm
+        out[job] = {
+            "table": round(norm + promised, 1),
+            "floor": round(floor + promised, 1),
+            "contract": job in protected,
+        }
+    return out
+
+
 def export_lausd_budget() -> None:
     if not (PARQUET_DIR / "lausd_budget_school_budget").exists():
         print("  LAUSD budget documents not ingested — skipping /lausd/budget export")
@@ -538,7 +641,9 @@ def export_lausd_budget() -> None:
         norms.setdefault(table, []).append([lo, hi, fte])
     cur |= {"jobs": pools(), "norms": norms, "teaching": teaching()}
     cur["teacher_steps"] = teacher_steps()
-    cur["plan_positions"] = plan_positions(cur)
+    cur["plan_positions"] = plan_positions(cur, schools)
+    cur["floors"] = staffing_floors(schools, cur)
+    cur["required_positions"] = required_positions(schools, cur)
     cur["school_funds"] = school_funds()
     cur["history"] = history()
     cur["central"] = central

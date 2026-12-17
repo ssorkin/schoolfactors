@@ -5,7 +5,9 @@
 	import Closures from './Closures.svelte';
 	import CutsMap from './CutsMap.svelte';
 	import Num from './Num.svelte';
-	import { YEARS, FY, layoffValue, cutsBySchool, cutAt, withCut, cutResult, maxSaving, neededFrom, planLayoffs, run } from './engine.js';
+	import CostCut from './CostCut.svelte';
+	import Unlock from './Unlock.svelte';
+	import { YEARS, FY, layoffValue, cutsBySchool, cutAt, withCut, cutResult, maxSaving, neededFrom, planLayoffs, planNew, planCovered, maxMore, run } from './engine.js';
 	import { int, money } from './format.js';
 	let { data, schools, game = $bindable(), play = $bindable(), result, needed, august, short, notices, forward, go } = $props();
 	const PHASES = [
@@ -45,10 +47,16 @@
 			})
 	);
 	let central = $derived(staff.central);
+	// In spring the lever stops at what the winter notices cover.
+	let ceiling = $derived.by(() => {
+		if (winter || august || !schools.length) return null;
+		const full = planNew(data, now(), y), covered = planCovered(data, now(), y, sent.plan ?? 0);
+		return Math.round(covered) + (covered > full - 0.01 ? maxMore(data, schools, now(), y) : 0);
+	});
 	let spots = $derived(step === 'where' ? cutsBySchool(data, schools, now(), result, y) : null);
 	// Spring lists only jobs that got notices, unless the August window reopens them all.
 	let listed = $derived(winter || august ? jobs : jobs.filter((j) => sent[j.id] >= 0.5));
-	let mine = $derived(result.cuts.list.filter((c) => c.year === YEARS[y]));
+	let mine = $derived(result.cuts.list.filter((c) => !c.auto && c.year === YEARS[y]));
 	let saved = $derived(mine.reduce((t, c) => t + c.saved, 0));
 	let positions = $derived(mine.reduce((t, c) => t + c.applied, 0));
 	const value = (job) => cutAt(game.cuts, ...at(job));
@@ -58,7 +66,7 @@
 		game.cuts = withCut(s.cuts, ...at(job), v > 0 ? Math.min(v, maxSaving(data, schools, s, ...at(job))) : 0);
 	}
 	// What it would take to close the rest with layoffs alone, and the same in teachers.
-	let need = $derived(winter && schools.length ? Math.ceil(neededFrom(result, y)) : 0);
+	let need = $derived(game.unlock && winter && schools.length ? Math.ceil(neededFrom(result, y)) : 0);
 	let teachers = $derived.by(() => {
 		if (!need) return null;
 		const s = now(), had = value('teachers');
@@ -72,7 +80,7 @@
 		for (const [id, v] of room.map((r) => [...r])) if (v > 0) set(id, Math.ceil((value(id) + v * share) * 10) / 10);
 	}
 	const OTHER = $derived(winter
-		? [['revenue', 'What the state will do'], ['layoffs', 'Cut by school or region, or raise class sizes'], ['plan', "The district's plan"]]
+		? [['revenue', 'What the state will do'], ...(game.unlock ? [['layoffs', 'Cut by school or region, or raise class sizes']] : []), ['plan', "The district's plan"]]
 		: [['pay', 'Furloughs and pay'], ['plan', "The district's plan"], ['revenue', 'Revenue']]);
 </script>
 
@@ -89,6 +97,14 @@
 {:else if step === 'where'}
 	{#if schools.length}<CutsMap {schools} cuts={spots} {year} />{:else}<p>Loading schools…</p>{/if}
 {:else}
+<h4>{winter ? `Layoffs for ${year}` : `Final layoffs for ${year}`}</h4>
+{#if !schools.length}<p>Loading schools…</p>{:else}
+<CostCut {data} {schools} bind:game {result} {y} cap={ceiling} reopened={game.unlock} />
+{/if}
+<p class="note"><b>Central office:</b> the district says it is cutting {int(data.assumptions.central_two_year.positions)}+ positions over two years. About 600 were cut for 2026-27 and are already in these numbers. {#if central.byPlan < 0.5}The other 400 are not in your plan.{:else if y === 0}The other 400 or so, including school police, are in the district's number for this year.{:else}The other 400 or so were in the 2027-28 number. The district lists no new central office positions for {year}, so any more are yours to add.{/if}</p>
+
+<Unlock {data} bind:game />
+{#if game.unlock}
 {#if winter ? vote.amount : sent.plan || (vote.amount && august)}
 	<h4>The board's vote on the plan's layoffs</h4>
 	{#if winter}
@@ -107,9 +123,7 @@
 	<p class="flag">The board rejected the plan's layoff notices, so {money(vote.amount)} of its cuts won't happen in {year}.</p>
 {/if}
 
-<p class="note"><b>Central office:</b> the district says it is cutting {int(data.assumptions.central_two_year.positions)}+ positions over two years. About 600 were cut for 2026-27 and are already in these numbers. {#if central.byPlan < 0.5}The other 400 are not in your plan.{:else if y === 0}The other 400 or so, including school police, are in this vote.{:else}You approved the other 400 or so for 2027-28. The district lists no new central office positions for {year}, so any more are yours to add.{/if}</p>
-
-<h4>{winter ? `More layoffs for ${year}` : `Final layoffs for ${year}`}{vote.amount && !winter ? ', beyond the plan' : ''}</h4>
+<h4>{winter ? `Layoffs by job for ${year}` : `Final layoffs for ${year}`}{vote.amount && !winter ? ', beyond the plan' : ''}</h4>
 {#if winter}
 	{#if need}
 		<p>Closing the rest of the gap with layoffs alone, starting in {year}, would take about <b>{money(need)} a year</b>{#if teachers}. That's about <b>{int(teachers)} teachers</b>, newest first{/if}.
@@ -143,6 +157,7 @@
 	<p>These layoffs would save <b>{money(saved)}</b> a year and cut <b>{int(positions)} positions</b>.{#if winter}{' '}Notices include <input class="small" type="number" min="0" max="100" step="5" bind:value={play.cushion} aria-label="Extra notices, percent" />% extra, so you have room to change your mind.{/if}</p>
 {/if}
 
+{/if}
 {/if}
 
 <p class="other">Also this turn: {#each OTHER as [k, l]}<button type="button" class="link" onclick={() => go(k)}>{l}</button>{/each}</p>
