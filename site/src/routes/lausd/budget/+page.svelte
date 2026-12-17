@@ -257,11 +257,12 @@
 		{#if noticeOpen.length < open.length}<p class="flag">Cuts marked "Needs layoff notices" are locked for {FY[YEARS[y0]]}, because the March 15 deadline has passed.</p>{/if}
 		{#if play && game.rif.some((v) => !v)}<p class="flag">The board rejected layoff notices for {game.rif.map((v, i) => v ? null : FY[YEARS[i]]).filter(Boolean).join(' and ')}. New cuts marked "Needs layoff notices" save nothing in {game.rif.filter((v) => !v).length > 1 ? 'those years' : 'that year'}, whatever the sliders show.</p>{/if}
 		<p>These are the cuts and transfers the district already counts on. Lower one and the balance drops. Most are already at the most they can save. Items marked "Not a decision" or "State or federal decision" stay on when you start with no plan.</p>
-		{#each data.plan.filter((l) => (l.amounts[1] || l.amounts[2]) && l.id !== 'furlough') as l (l.id)}
+		{#each data.plan.filter((l) => (l.amounts[1] || l.amounts[2]) && !['furlough', 'consolidation'].includes(l.id)) as l (l.id)}
 			<Lever label={l.label} auth={l.auth} tag={l.status} values={planNow(l)} years={[0, 1]} open={l.auth === 'layoff' ? noticeOpen : open} district={l.amounts.slice(1)}
 				max={l.cap ?? Math.max(l.amounts[1], l.amounts[2])} step={1} fmt={M} set={(y, v) => setPlan(l, y, v)}
-				note={l.id === 'consolidation' && game.closures.length ? 'Replaced by the schools you picked under School closures.' : l.id === 'fund17' ? 'This money counts as a reserve wherever it sits, so moving it does not change the legal test.' : ''} />
+				note={l.id === 'fund17' ? 'This money counts as a reserve wherever it sits, so moving it does not change the legal test.' : ''} />
 		{/each}
+		<p><b>School consolidation:</b> {game.consol || game.closures.length ? 'your plan closes the schools under School closures' : `${money(planNow(data.plan.find((l) => l.id === 'consolidation'))[1])} a year from 2028-29, with no schools named`}. {#if play}Change it in the School closures step of each turn.{:else}<button class="link" onclick={() => (tab = 'closures')}>Change it</button>{/if}</p>
 		<h3>Cut more</h3>
 		<Lever label="Central contracts and supplies" auth="board" note="The district says {money(data.assumptions.central_nonlabor_left.value)} is left after its own cuts, outside utilities, insurance and required services." values={game.programs.nonlabor} max={data.assumptions.central_nonlabor_left.value} step={5} fmt={M} {open} set={arr(game.programs, 'nonlabor')} />
 		<Lever label="Transportation" auth="board" note="The 2025-26 budget was {money(data.assumptions.transportation.value)}. Much of it is required for students with disabilities, and the district does not say how much." values={game.programs.transport} max={data.assumptions.transportation.value} step={5} fmt={M} {open} set={arr(game.programs, 'transport')} />

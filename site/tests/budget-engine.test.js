@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import * as B from '../src/lib/budget/engine.js';
+import { POLICIES, consolOf, planClosures, comparePolicies, summarize } from '../src/lib/budget/consolidate.js';
 
 const load = (f) => JSON.parse(readFileSync(new URL(`../static/data/lausd/${f}`, import.meta.url)));
 const data = load('budget.json');
@@ -95,28 +96,88 @@ test('missed notices block layoffs for that year', () => {
 });
 
 const plain = schools.filter((s) => s.level === 'e' && s.cap && !s.charter);
-const rule = { level: 'e', region: 'all', maxFull: 60, maxStudents: 400, maxMiles: 2, skipHighNeed: false, charters: false, limit: 10, year: 2028 };
+const consol = (save, o = {}) => ({ policy: ['students', 'students', 'students'], save, skip: [], ...o });
+const planned = (c) => planClosures(data, schools, { ...fresh(), consol: c });
 
-test('closures conserve students and never use a closing school', () => {
-	const list = B.closuresByRule(schools, rule);
-	assert.equal(list.length, 10);
-	const ids = new Set(list.map((c) => c.id));
-	assert.ok(list.every((c) => c.to.every(([id]) => !ids.has(id))));
-	const r = go((s) => { s.closures = list; s.sites.leave = 10; }).closures;
-	const before = list.reduce((a, c) => a + schools.find((s) => s.id === c.id).enr28, 0);
-	near([...r.after.values()].reduce((a, v) => a + v.added, 0) + r.leavers[2], before);
-	assert.equal(r.problems.length, 0);
+test('closures conserve students, never overfill a school or use a closing one', () => {
 	const byId = new Map(schools.map((s) => [s.id, s]));
-	assert.ok(list.every((c) => c.to.every(([id]) => B.serves(byId.get(c.id), byId.get(id)))), 'receivers serve the same grades');
+	for (const id of Object.keys(POLICIES)) {
+		const c = consol([20, 20, 0], { policy: [id, id, id] });
+		const list = planned(c).closures;
+		const ids = new Set(list.map((x) => x.id));
+		assert.equal(ids.size, list.length, 'no school closes twice');
+		const r = go((s) => { s.consol = c; s.sites.leave = 10; }).closures;
+		assert.equal(r.problems.length, 0);
+		near([...r.after.values()].reduce((a, v) => a + v.added, 0) + r.leavers[2], list.reduce((a, x) => a + byId.get(x.id).enr28, 0), 1e-6);
+		for (const x of list) for (const [to] of x.to) {
+			assert.ok(!ids.has(to));
+			assert.ok(B.serves(byId.get(x.id), byId.get(to)) && B.miles(byId.get(x.id).ll, byId.get(to).ll) <= 2);
+		}
+		for (const a of go((s) => (s.consol = c)).closures.after.values()) assert.ok(a.students <= a.cap + 1e-6);
+	}
+});
+
+test('the planner and the budget agree on what closures save', () => {
+	for (const id of Object.keys(POLICIES)) {
+		const c = consol([0, 30, 0], { policy: [id, id, id] });
+		const y = planned(c).years[1];
+		near(y.total, 30, 1.6, id);
+		const r = go((s) => (s.consol = c)).closures;
+		near(r.staff[1] + r.site[1] + r.bus[1], y.total, 0.01, id);
+		assert.equal(r.staff[0], 0);
+	}
+});
+
+test('raising the target only adds campuses, and skipping one brings in the next', () => {
+	const keys = (c) => planned(c).years[1].picks.map((p) => p.site.key);
+	const some = keys(consol([0, 10, 0])), more = keys(consol([0, 25, 0]));
+	assert.deepEqual(more.slice(0, some.length), some);
+	const skip = consol([0, 10, 0], { skip: [some[0]] });
+	const after = keys(skip);
+	assert.ok(!after.includes(some[0]));
+	near(planned(skip).years[1].total, 10, 1);
+	// A later year never changes an earlier one.
+	const two = planned(consol([10, 10, 0], { policy: ['students', 'value', 'value'] }));
+	assert.deepEqual(two.years[0].picks.map((p) => p.site.key), some);
+});
+
+test('policies do what they say for the same $30M', () => {
+	const by = Object.fromEntries(comparePolicies(data, schools, fresh(), 1, 30).map((c) => [c.id, c]));
+	const least = (k) => Object.values(by).every((c) => c[k] >= 0) && Object.entries(by).sort((a, b) => a[1][k] - b[1][k])[0][0];
+	assert.equal(least('students'), 'students');
+	assert.equal(least('campuses'), 'value');
+	assert.equal(least('full'), 'empty');
+	assert.equal(least('miles'), 'near');
+	assert.ok(by.need.picks.every((p) => p.site.members.every((s) => !s.quintile || s.quintile > 2)));
 });
 
 test('closures replace the consolidation placeholder; leavers reduce savings with a lag', () => {
-	const list = B.closuresByRule(schools, rule);
-	const stay = go((s) => (s.closures = list));
+	const c = consol([10, 0, 0]);
+	const stay = go((s) => (s.consol = c));
 	near(stay.effects.find((e) => e.id === 'plan:consolidation').d[1], -30);
-	const leave = go((s) => { s.closures = list; s.sites.leave = 20; });
+	assert.deepEqual(consolOf(data, fresh()).save, [0, 30, 0]);
+	assert.deepEqual(consolOf(data, fresh('none')).save, [0, 0, 0]);
+	// Closing early counts toward the district's $30M until the second year is set by hand.
+	assert.deepEqual(consolOf(data, { ...fresh(), consol: consol([12, null, 0]) }).save, [12, 18, 0]);
+	assert.deepEqual(consolOf(data, { ...fresh(), consol: consol([40, null, 0]) }).save, [40, 0, 0]);
+	const leave = go((s) => { s.consol = c; s.sites.leave = 20; });
 	const lost = leave.effects.find((e) => e.id === 'close:lcff').d;
 	assert.ok(lost[2] < lost[1] && lost[1] < lost[0] && lost[0] <= 0);
+	// At the break-even share of departures, savings and lost funding cancel.
+	const s = fresh();
+	const picks = planned(c).years[0].picks;
+	s.sites.leave = summarize(data, schools, s, picks).breakEven;
+	assert.ok(summarize(data, schools, s, picks).net < 3);
+});
+
+test('a consolidation plan survives a shared link, and a broken one is dropped', () => {
+	const s = fresh();
+	s.consol = consol([5, 30, 0], { policy: ['empty', 'value', 'value'], skip: ['x'] });
+	assert.deepEqual(B.decode(B.encode(s)).consol, s.consol);
+	s.consol.save = [5, null, 0];
+	assert.deepEqual(B.decode(B.encode(s)).consol, s.consol);
+	s.consol = { policy: ['nope', 'value', 'value'], save: [1, 2, 3], skip: [] };
+	assert.equal(B.decode(B.encode(s)).consol, null);
 });
 
 test('a closure into a closing school is flagged and not counted', () => {
@@ -128,7 +189,8 @@ test('a closure into a closing school is flagged and not counted', () => {
 
 test('sharing a campus saves less than closing the school', () => {
 	const s0 = plain[0];
-	const to = [[B.receivers(s0, schools)[0].id, 1]];
+	const near0 = plain.filter((t) => t.id !== s0.id && B.serves(s0, t)).sort((a, b) => B.miles(s0.ll, a.ll) - B.miles(s0.ll, b.ll))[0];
+	const to = [[near0.id, 1]];
 	const f = (mode) => B.breakEven(data, schools, fresh(), [{ id: s0.id, year: 2028, mode, to }]).annual;
 	assert.ok(f('share') > 0 && f('share') < f('close'));
 });
@@ -350,7 +412,7 @@ test('staff left and their average cost follow the layoffs', () => {
 test('the map places every dollar cut at schools, or says it is off the map', () => {
 	const s = fresh();
 	s.cuts = [['teachers', { type: 'district' }, 50], ['clerical', { type: 'region', key: 'East' }, 5], ['central', { type: 'district' }, 10]].flatMap(([j, scope, v]) => B.withCut([], j, 'gf_unres', scope, 2028, v));
-	s.closures = B.closuresByRule(schools, { level: 'e', region: 'all', maxFull: 60, maxStudents: 400, maxMiles: 1.5, skipHighNeed: false, charters: false, limit: 3, year: 2028 });
+	s.consol = consol([3, 0, 0]);
 	const r = B.run(data, schools, s);
 	for (const y of [0, 1]) {
 		const m = B.cutsBySchool(data, schools, s, r, y);
@@ -447,14 +509,17 @@ test('schools on one campus close together, and none of them receives the others
 	const g = bernstein();
 	assert.equal(g.members.length, 2);
 	assert.equal(g.seats, g.members[0].cap[1] + g.members[1].cap[1]);
-	const ids = new Set(g.members.map((s) => s.id));
-	const list = B.closeSite(g, schools, 2028);
-	assert.equal(list.length, 2);
-	assert.ok(list.every((c) => c.to.length && !ids.has(c.to[0][0])));
-	for (const s of schools.filter((x) => x.campus)) for (const r of B.receivers(s, schools)) assert.notEqual(schools.find((x) => x.id === r.id).campus, s.campus);
+	const byId = new Map(schools.map((s) => [s.id, s]));
+	const list = planned(consol([100, 0, 0], { policy: ['value', 'value', 'value'] })).closures;
+	const ids = new Set(list.map((c) => c.id));
+	const shared = B.sitesOf(schools).filter((x) => x.members.length > 1 && x.members.some((s) => ids.has(s.id)));
+	assert.ok(shared.length > 2);
+	for (const x of shared) assert.ok(x.members.every((s) => ids.has(s.id)), x.name);
+	for (const c of list) for (const [to] of c.to) assert.ok(!byId.get(c.id).campus || byId.get(to).campus !== byId.get(c.id).campus);
 });
 test('a shared building saves nothing until its last school leaves', () => {
-	const [a, b] = B.closeSite(bernstein(), schools, 2028);
+	const far = plain[0].id;
+	const [a, b] = bernstein().members.map((m) => ({ id: m.id, year: 2028, mode: 'close', to: [[far, 1]] }));
 	const c = (closures) => go((s) => { s.closures = closures; s.sites.lease = 1; s.sites.leave = 0; }).closures;
 	const one = c([a]);
 	assert.deepEqual([one.site, one.lease], [[0, 0, 0], [0, 0, 0]]);
@@ -466,11 +531,10 @@ test('a shared building saves nothing until its last school leaves', () => {
 	const both = c([a, b]);
 	assert.ok(both.staff[2] + both.site[2] > one.staff[2] + c([b]).staff[2]);
 });
-test('the closure rule takes whole campuses', () => {
-	const list = B.closuresByRule(schools, { level: 'h', region: 'all', maxFull: 100, maxStudents: 3000, maxMiles: 10, skipHighNeed: false, charters: true, limit: 60, year: 2028 });
-	const ids = new Set(list.map((c) => c.id));
-	const shared = B.sitesOf(schools).filter((g) => g.members.length > 1 && g.members.some((s) => ids.has(s.id)));
-	assert.ok(shared.length > 0);
-	for (const g of shared) assert.ok(g.members.every((s) => ids.has(s.id)), g.name);
-	assert.ok(list.every((c) => !ids.has(c.to[0][0])));
+test('a building another school uses is never counted as empty', () => {
+	const host = schools.find((s) => s.also.length && !s.campus && s.cap);
+	const r = go((s) => (s.closures = [{ id: host.id, year: 2028, mode: 'close', to: [[plain[0].id, 1]] }])).closures;
+	assert.equal(r.rows.length, 1);
+	assert.deepEqual(r.site, [0, 0, 0]);
+	assert.ok(!r.fte[2].custodians);
 });

@@ -4,6 +4,8 @@
 // three years: index 0 = 2027-28, 1 = 2028-29, 2 = 2029-30. With nothing touched the result
 // is the district's own published balances. 2026-27 is under way and is not adjustable.
 
+import { POLICIES, planClosures } from './consolidate.js';
+
 export const YEARS = [2028, 2029, 2030];
 export const FY = { 2027: '2026-27', 2028: '2027-28', 2029: '2028-29', 2030: '2029-30' };
 const zero = () => [0, 0, 0];
@@ -24,8 +26,9 @@ export function newState(start = 'district') {
 		classSize: { k3: 0, g46: 0, g68: 0, g912: 0, year: 0 },
 		pay: { raise: zero(), health: zero() }, // % beyond the district's projection
 		programs: { nonlabor: zero(), transport: zero(), bsap: zero() },
-		closures: [], // {id, year, mode: 'close'|'share', to: [[id, share]]}
-		sites: { leave: 0, custodians: 25, vacant: 25, moving: 0.5, busMiles: 2, busCost: 3000, lease: 0 },
+		consol: null, // {policy: [id by year], save: [new $M a year by year], skip: [site keys]}; null = the district's dollars
+		closures: [], // picked by hand in older links: {id, year, mode: 'close'|'share', to: [[id, share]]}
+		sites: { leave: 0, custodians: 25, vacant: 25, moving: 0.5, busMiles: 2, busCost: 3000, lease: 0, maxMiles: 2 },
 		revenue: {
 			cola: zero(), base: zero(), onetime: zero(), sped: zero(), fedLoss: zero(),
 			backfill: 100, parcel: 0
@@ -149,8 +152,6 @@ export function sitesOf(schools) {
 		};
 	});
 }
-const together = (a, b) => a.id === b.id || (a.campus != null && a.campus === b.campus);
-
 /** The receiver enrolls students in grades that cover most of the closing school's students. */
 export function serves(s, t) {
 	const all = sum(s.grades);
@@ -158,78 +159,7 @@ export function serves(s, t) {
 	return sum(s.grades.map((n, g) => (t.grades[g] > 0 ? n : 0))) / all >= 0.7;
 }
 
-/** Nearest open schools of the same level, those with room first. */
-export function receivers(school, schools, closing = new Set(), extra = {}, limit = 6) {
-	return schools
-		.filter((t) => !together(t, school) && !closing.has(t.id) && !t.special && serves(school, t))
-		.map((t) => {
-			const students = t.enr28 + (extra[t.id] ?? 0);
-			const free = t.cap ? t.cap[1] - students : null;
-			return { id: t.id, name: t.name, miles: miles(school.ll, t.ll), free, fits: free != null && free >= school.enr28 };
-		})
-		.sort((a, b) => a.miles - b.miles)
-		.slice(0, 25)
-		.sort((a, b) => b.fits - a.fits || a.miles - b.miles)
-		.slice(0, limit);
-}
-
-/** Closures for every school on a site, each with its own receiver. `extra` is students
- * already sent to a school, by id. With `ok`, returns null unless every school gets a
- * receiver that passes it. */
-export function closeSite(site, schools, year, closing = new Set(), extra = {}, ok = null) {
-	const shut = new Set([...closing, ...site.members.map((s) => s.id)]);
-	const load = { ...extra };
-	const out = [];
-	for (const s of site.members) {
-		const r = receivers(s, schools, shut, load).find(ok ?? (() => true));
-		if (!r && ok) return null;
-		if (r) load[r.id] = (load[r.id] ?? 0) + s.enr28;
-		out.push({ id: s.id, year, mode: 'close', to: r ? [[r.id, 1]] : [] });
-	}
-	return out;
-}
-
-/** Close every site whose schools all match a rule, nearest-room receivers first. Size and
- * percent full are for the whole site, and so is the limit. Returns closures by school. */
-export function closuresByRule(schools, rule) {
-	const pick = sitesOf(schools)
-		.filter(
-			(c) =>
-				c.seats &&
-				(100 * c.enr28) / c.seats <= rule.maxFull &&
-				c.enr28 <= rule.maxStudents &&
-				c.members.every(
-					(s) =>
-						!s.special &&
-						(rule.charters || !s.charter) &&
-						(rule.level === 'all' || s.level === rule.level) &&
-						(rule.region === 'all' || s.region === rule.region) &&
-						!(rule.skipHighNeed && s.quintile && s.quintile <= 2)
-				)
-		)
-		.sort((a, b) => a.enr28 / a.seats - b.enr28 / b.seats);
-	const closing = new Set();
-	const used = new Set();
-	const extra = {};
-	const out = [];
-	let count = 0;
-	for (const c of pick) {
-		if (count >= rule.limit) break;
-		if (c.members.some((s) => used.has(s.id))) continue; // already taking students from another closure
-		const list = closeSite(c, schools, rule.year, closing, extra, (r) => r.fits && r.miles <= rule.maxMiles);
-		if (!list) continue;
-		count++;
-		for (const x of list) {
-			closing.add(x.id);
-			used.add(x.to[0][0]);
-			extra[x.to[0][0]] = (extra[x.to[0][0]] ?? 0) + c.members.find((s) => s.id === x.id).enr28;
-			out.push(x);
-		}
-	}
-	return out;
-}
-
-function staffNorms(data, s, n) {
+export function staffNorms(data, s, n) {
 	const sec = s.level !== 'e';
 	const N = data.norms;
 	return {
@@ -329,7 +259,7 @@ export function lcffFromAda(data, dAda, charterShare = charterShareOf(), rates =
 		return up * ((p.perAda / p.ada) * (1 - charterShare) * lag + (p.charter / p.charterAda) * charterShare * dAda[i + 1]);
 	});
 }
-const perStudentRate = (data) => { const p = lcffParts(data, 1); return (p.perAda * 1e6) / p.ada; };
+export const perStudentRate = (data) => { const p = lcffParts(data, 1); return (p.perAda * 1e6) / p.ada; };
 export const charterShareOf = () => 36106 / (335517 + 36106); // report p. 62, 2026-27
 
 export function closureEffects(data, schools, state) {
@@ -351,7 +281,8 @@ export function closureEffects(data, schools, state) {
 	const fault = (c) => (!targets(c).length ? 'has no receiving school' : targets(c).some(([id]) => closing.has(id)) ? 'sends students to a school that is also closing' : null);
 	const site = new Map(sitesOf(schools).flatMap((g) => g.members.map((s) => [s.id, g])));
 	// A building empties when the last school on it leaves; until then it is still heated and cleaned.
-	const empties = (s) => Math.max(...site.get(s.id).members.map((m) => {
+	// A building another school uses never empties.
+	const empties = (s) => site.get(s.id).also.length ? 3 : Math.max(...site.get(s.id).members.map((m) => {
 		const c = closing.get(m.id);
 		return c && !fault(c) ? YEARS.indexOf(c.year) : 3;
 	}));
@@ -643,6 +574,7 @@ export function run(data, schools, state) {
 	const A = data.assumptions;
 	const U = data.baseline.unrestricted;
 	const effects = [];
+	if (state.consol) state = { ...state, closures: [...state.closures, ...planClosures(data, schools, state).closures] };
 	let fund17 = zero();
 	const push = (id, group, label, d, o = {}) => {
 		if (d.some((v) => Math.abs(v) > 1e-9)) effects.push({ id, group, label, d, spending: o.spending ?? true, oneTime: !!o.oneTime, auth: o.auth ?? 'board' });
@@ -653,7 +585,7 @@ export function run(data, schools, state) {
 	for (const line of data.plan) {
 		if (line.id === 'furlough') continue;
 		let now = planAmounts(line, state);
-		if (line.id === 'consolidation' && state.closures.length && !state.plan.consolidation) now = zero();
+		if (line.id === 'consolidation' && (state.consol || (state.closures.length && !state.plan.consolidation))) now = zero();
 		if (line.auth === 'layoff') now = voted(levels.get(line.id), state.rif, line.amounts[0]);
 		const d = add(now, districtAmounts(line), -1);
 		push(`plan:${line.id}`, 'plan', line.label, d, {
@@ -840,6 +772,9 @@ export function decode(text) {
 		// Older links used the district's special education transfers unless told otherwise.
 		if (!diff.v && !('sped' in diff)) base.sped.use = diff.stress?.contrib != null;
 		delete base.stress.contrib;
+		const c = base.consol;
+		const three = (a, ok) => Array.isArray(a) && a.length === 3 && a.every(ok);
+		if (c && !(three(c.policy, (p) => Object.hasOwn(POLICIES, p)) && three(c.save, (v, i) => Number.isFinite(v) || (i === 1 && v === null)) && Array.isArray(c.skip))) base.consol = null;
 		// Links made before the lock existed keep working.
 		if (base.cuts.length || ['k3', 'g46', 'g68', 'g912'].some((b) => base.classSize[b] > 0) || base.rif.includes(false) || base.programs.bsap.some(Boolean) || base.attrition) base.unlock = true;
 		return base;

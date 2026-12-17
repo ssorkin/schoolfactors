@@ -1,216 +1,202 @@
 <script>
+	// One lever for a year's savings from closing schools, and a policy for choosing them. The
+	// planner names the campuses, places the students and shows the costs. The player can skip
+	// any campus, and the next one in line takes its place.
 	import ClosureMap from './ClosureMap.svelte';
-	import { YEARS, FY, receivers, closuresByRule, closeSite, sitesOf, breakEven } from './engine.js';
+	import Num from './Num.svelte';
+	import { YEARS, FY, sitesOf, planAmounts } from './engine.js';
+	import { POLICIES, consolOf, planClosures, summarize, comparePolicies } from './consolidate.js';
 	import { int, money, pct, LEVELS } from './format.js';
 	let { data, schools, game = $bindable(), result, open, turn = false } = $props();
-	let byId = $derived(new Map(schools.map((s) => [s.id, s])));
-	let level = $state('all');
-	let query = $state('');
-	let sort = $state('full');
-	let many = $state(25);
-	let focus = $state(null);
-	let rule = $state({ level: 'e', region: 'all', maxFull: 60, maxStudents: 400, maxMiles: 1.5, skipHighNeed: true, charters: false, limit: 10 });
-	let ruleYear = $state(0);
-	let ruleNote = $state('');
-	let year = $derived(open.includes(ruleYear) ? ruleYear : (open[0] ?? 2));
-
-	// Everything here works by site: schools that share a campus close together.
 	const sites = sitesOf(schools);
-	const siteOf = new Map(sites.flatMap((c) => c.members.map((s) => [s.id, c])));
-	const full = (c) => (c.seats ? (100 * c.enr28) / c.seats : null);
-	const site = (c) => c.members.reduce((t, s) => t + ['administrators', 'clerical', 'custodians', 'health', 'librarian'].reduce((t, j) => t + (s.staff[j]?.[1] ?? 0), 0), 0) / c.enr28;
-	const SORT = { full: ['Percent full', (s) => full(s) ?? 999], enr: ['Students', (s) => s.enr28], cost: ['Site staff per student', (s) => -site(s)], name: ['Name', (s) => s.name] };
-	let shown = $derived(sites.filter((c) => c.enr28 > 0 && (level === 'all' || c.members.some((s) => s.level === level)) && [c.name, ...c.members.map((s) => s.name)].some((n) => n.toLowerCase().includes(query.toLowerCase()))));
-	let list = $derived([...shown].sort((a, b) => { const f = SORT[sort][1], x = f(a), y = f(b); return x < y ? -1 : x > y ? 1 : 0; }));
-	let closing = $derived(new Map(game.closures.map((c) => [c.id, c])));
-	let rows = $derived(result.closures.rows);
-	// One row per site being closed, with the closures of its schools.
-	let groups = $derived([...new Set(game.closures.filter((c) => byId.has(c.id)).map((c) => siteOf.get(c.id)))].map((g) => ({ g, list: game.closures.filter((c) => siteOf.get(c.id) === g) })));
-	let partly = $derived(groups.filter(({ g, list }) => list.length < g.members.length));
-	let fixed = $derived((c) => !open.includes(YEARS.indexOf(c.year)));
+	const siteOf = new Map(sites.flatMap((g) => g.members.map((s) => [s.id, g])));
+	const byId = new Map(schools.map((s) => [s.id, s]));
+	const byKey = new Map(sites.map((g) => [g.key, g]));
+	let pickYear = $state(1);
+	let y = $derived(turn ? (open[0] ?? 2) : pickYear);
+	let many = $state(12);
+	let focus = $state(null);
+	let year = $derived(FY[YEARS[y]]);
+	let locked = $derived(!open.includes(y));
 
-	function load(skip) {
-		const extra = {};
-		for (const c of game.closures) if (c.id !== skip) for (const [id, w] of c.to) extra[id] = (extra[id] ?? 0) + (byId.get(c.id)?.enr28 ?? 0) * w;
-		return extra;
+	let snap = $derived($state.snapshot(game));
+	let consol = $derived(consolOf(data, snap));
+	let plan = $derived(planClosures(data, schools, snap));
+	let here = $derived(plan.years[y]);
+	let earlier = $derived(plan.years.slice(0, y).flatMap((v) => v.picks));
+	let fx = $derived(summarize(data, schools, snap, here.picks));
+	let sofar = $derived(summarize(data, schools, snap, [...earlier, ...here.picks]));
+	let later = $derived(plan.years.slice(y + 1).reduce((t, v) => t + v.total, 0));
+	let most = $derived(Math.floor(here.max));
+	let value = $derived(Math.min(most, Math.round(consol.save[y])));
+	let district = $derived.by(() => { const v = planAmounts(data.plan.find((l) => l.id === 'consolidation'), { plan: {}, start: 'district' }); return [v[0], v[1] - v[0], 0]; });
+	let target = $derived(value || 30);
+	let compared = $derived(comparePolicies(data, schools, snap, y, target));
+	let skipped = $derived(consol.skip.map((k) => byKey.get(k)).filter(Boolean));
+	let manual = $derived([...new Set(game.closures.filter((c) => byId.has(c.id)).map((c) => siteOf.get(c.id)))]);
+	// Where a school lands after every closure up to this year, for "how full".
+	const fill = (id) => { const a = sofar.after.get(id); return a?.cap ? Math.round((100 * a.students) / a.cap) : null; };
+
+	/** Receiving schools for one campus: [id, {students, student-miles}], largest first. */
+	function going(p) {
+		const out = new Map();
+		for (const c of p.list) for (const [id, w] of c.to) {
+			const n = byId.get(c.id).enr28 * w, g = out.get(id) ?? { n: 0, trip: 0 };
+			out.set(id, { n: g.n + n, trip: g.trip + n * p.trips[`${c.id}>${id}`] });
+		}
+		return [...out].sort((a, b) => b[1].n - a[1].n);
 	}
-	const options = (s) => receivers(s, schools, new Set(closing.keys()), load(s.id));
-	function toggle(id) {
-		const g = siteOf.get(id);
-		const here = game.closures.filter((c) => siteOf.get(c.id) === g);
-		if (here.some(fixed)) return;
-		const rest = game.closures.filter((c) => siteOf.get(c.id) !== g);
-		if (here.length) { game.closures = rest; return; }
-		if (!open.length) return;
-		game.closures = [...rest, ...closeSite(g, schools, YEARS[year], new Set(closing.keys()), load(null))];
+
+	function change(edit) {
+		const c = $state.snapshot(consol);
+		// Until 2028-29 is set by hand, it stays at what is left of the district's number.
+		const rest = game.consol ? game.consol.save[1] : null;
+		const next = { policy: [...c.policy], save: [c.save[0], rest, c.save[2]], skip: [...c.skip] };
+		edit(next);
+		game.consol = next;
 	}
-	const editSite = (g, change) => (game.closures = game.closures.map((c) => (siteOf.get(c.id) === g ? { ...c, ...change } : c)));
-	function edit(id, change) { game.closures = game.closures.map((c) => (c.id === id ? { ...c, ...change } : c)); }
-	function receiver(c, slot, id) {
-		const first = slot === 0 ? id : c.to[0]?.[0];
-		const second = slot === 1 ? id : c.to[1]?.[0];
-		const w = c.to[1] ? c.to[0][1] : 0.5;
-		edit(c.id, { to: second && second !== first ? [[first, w], [second, +(1 - w).toFixed(2)]] : [[first, 1]] });
-	}
-	function applyRule() {
-		const keep = game.closures.filter(fixed);
-		const taken = new Set(keep.flatMap((c) => [c.id, ...c.to.map(([i]) => i)]));
-		const found = closuresByRule(sites.filter((c) => !c.members.some((s) => taken.has(s.id))).flatMap((c) => c.members), { ...rule, year: YEARS[year] });
-		game.closures = [...keep, ...found];
-		const n = new Set(found.map((c) => siteOf.get(c.id))).size;
-		ruleNote = `${n} ${n === 1 ? 'campus matches and has' : 'campuses match and have'} room nearby, within ${rule.maxMiles} miles.`;
+	const set = (v) => change((c) => (c.save[y] = Math.max(0, Math.min(most, Math.round(v)))));
+	const choose = (id) => change((c) => { for (let i = y; i < 3; i++) c.policy[i] = id; if (!value) c.save[y] = target; });
+	const skip = (key) => change((c) => c.skip.push(key));
+	const restore = (key) => change((c) => (c.skip = c.skip.filter((k) => k !== key)));
+	function click(key) {
+		if (locked) return;
+		if (consol.skip.includes(key)) restore(key);
+		else if (here.picks.some((p) => p.site.key === key)) skip(key);
 	}
 	// Who is affected: counts are added up, then divided, so big schools weigh more.
 	const mix = (set, f) => { let a = 0, b = 0; for (const s of set) { const v = f(s); if (v) { a += v[0]; b += v[1]; } } return b ? (100 * a) / b : null; };
-	const MIX = [['Low-income', (s) => (s.econ == null ? null : [s.econ * s.enr28, s.enr28])], ['Latino', (s) => (s.race?.his == null ? null : [s.race.his, s.race.n])], ['Black', (s) => (s.race?.blk == null ? null : [s.race.blk, s.race.n])], ['English learners', (s) => (s.race?.el == null ? null : [s.race.el, s.race.n])]];
-	let closed = $derived(rows.map((r) => byId.get(r.id)));
-	let crowded = $derived([...result.closures.after].filter(([, a]) => a.cap && a.students > a.cap));
-	let annual = $derived(result.closures.staff[2] + result.closures.site[2] + result.closures.bus[2] + result.closures.lease[2]);
-	const S = $derived(game.sites);
+	const poor = (s) => (s.econ == null ? null : [s.econ * s.enr28, s.enr28]);
+	const part = (k) => (s) => (s.race?.[k] == null ? null : [s.race[k], s.race.n]);
+	const MIX = [['Low-income', poor], ['Latino', part('his')], ['Black', part('blk')], ['English learners', part('el')]];
+	const members = (picks) => picks.flatMap((p) => p.site.members);
+	const be = (v) => (v == null || v <= 0 ? '—' : v > 100 ? 'over 100%' : pct(v));
+	const level = (g) => [...new Set(g.members.map((s) => LEVELS[s.level]))].join(', ');
 </script>
 
 <p>
-	Closing a school saves its principal, office, custodian, nurse and library positions, less what the receiving school gains under the district's staffing tables, plus utilities. Teachers move with students, so they are not counted as savings. Schools that share a campus close together, because the building costs the same until the last one leaves. Your closures replace the district's $30M placeholder.
+	Closing a campus saves its principal, office, custodian, nurse and library positions, less what the receiving schools gain, plus utilities. Teachers move with their students, so they don't count as savings.
 </p>
 
-<div class="totals">
-	<div><b>{groups.length}</b> {groups.length === 1 ? 'campus' : 'campuses'}{rows.length !== groups.length ? ` (${rows.length} schools)` : ''}</div><div><b>{int(result.closures.moved[2])}</b> students moved</div>
-	<div><b>{money(annual)}</b> saved a year, before any students leave</div>
-	<div><b>{money(annual && groups.length ? annual / groups.length : 0)}</b> per campus</div>
-</div>
-{#if rows.length && annual < 30}<p>That is less than the $30M the district expects from consolidation in 2028-29, so your balance goes down.</p>{/if}
-{#each result.closures.problems as p}<p class="flag">{p.text}</p>{/each}
-{#each partly as { g, list }}<p class="flag">{g.name} stays open, because {g.members.filter((s) => !list.some((c) => c.id === s.id)).map((s) => s.name).join(', ')} is still there. Its utilities and custodians are not counted as saved.</p>{/each}
-{#if crowded.length}<p class="flag">Over capacity: {crowded.map(([id, a]) => `${byId.get(id).name} (${Math.round((100 * a.students) / a.cap)}%)`).join(', ')}.</p>{/if}
+{#if !turn}<label class="pickyear">Close before <select bind:value={pickYear}>{#each YEARS as v, i}<option value={i}>{FY[v]}</option>{/each}</select></label>{/if}
 
-<div class="two">
-	<div>
-		<div class="bar">
-			<label>Level <select bind:value={level}><option value="all">All</option>{#each Object.entries(LEVELS) as [k, v]}<option value={k}>{v}</option>{/each}</select></label>
-			{#if !turn}<label>Close in <select bind:value={ruleYear}>{#each YEARS as y, i}<option value={i} disabled={!open.includes(i)}>{FY[y]}</option>{/each}</select></label>{/if}
-		</div>
-		<ClosureMap {sites} {shown} {rows} after={result.closures.after} ontoggle={toggle} {focus} />
+<div class="lever">
+	<label for="close-{y}">Savings from closing schools, {year}</label>
+	<div class="row">
+		<input id="close-{y}" type="range" min="0" max={Math.max(most, 1)} step="1" {value} disabled={locked || !most} oninput={(e) => set(+e.currentTarget.value)} />
+		<span>$<Num {value} step={1} label="Savings from closing schools in {year}, $ millions a year" disabled={locked} live={set} done={set} />M a year</span>
 	</div>
-	<fieldset>
-		<legend>Close by rule</legend>
-		<label>Level <select bind:value={rule.level}><option value="all">All</option>{#each Object.entries(LEVELS) as [k, v]}<option value={k}>{v}</option>{/each}</select></label>
-		<label>Region <select bind:value={rule.region}><option value="all">All</option>{#each ['North', 'East', 'South', 'West'] as r}<option>{r}</option>{/each}</select></label>
-		<label>At most <span><input type="number" min="10" max="100" bind:value={rule.maxFull} /> % full</span></label>
-		<label>At most <span><input type="number" min="50" max="3000" step="50" bind:value={rule.maxStudents} /> students on campus</span></label>
-		<label>Receiver within <span><input type="number" min="0.5" max="10" step="0.5" bind:value={rule.maxMiles} /> miles</span></label>
-		<label>No more than <span><input type="number" min="1" max="300" bind:value={rule.limit} /> campuses</span></label>
-		<label class="chk"><input type="checkbox" bind:checked={rule.skipHighNeed} /> Skip the two highest-need SENI groups</label>
-		<label class="chk"><input type="checkbox" bind:checked={rule.charters} /> Include affiliated charters</label>
-		<button type="button" onclick={applyRule} disabled={!open.length}>Apply rule</button>
-		<button type="button" class="plain" onclick={() => { game.closures = game.closures.filter(fixed); ruleNote = ''; }}>Clear all</button>
-		{#if ruleNote}<p aria-live="polite">{ruleNote}</p>{/if}
-	</fieldset>
+	<p class="say" aria-live="polite">
+		{#if here.picks.length}<b>{int(fx.campuses)} {fx.campuses === 1 ? 'campus' : 'campuses'}</b>{fx.schools !== fx.campuses ? ` (${fx.schools} schools)` : ''}, <b>{int(fx.students)} students</b>.{:else}No schools close before {year}.{/if}
+		This policy can save up to {money(most)}{earlier.length ? ` more, after the ${earlier.length} campuses you close earlier` : ''}.
+	</p>
+	{#if game.consol}
+		{#if game.start === 'district'}<p class="say">This replaces the district's flat {money(district[1])} a year from 2028-29, which names no schools.{#if later >= 0.5}{' '}Your plan closes more schools later, to save another {money(later)} a year.{/if} <button type="button" class="link" onclick={() => (game.consol = null)} disabled={!open.includes(0) && turn}>Go back to it</button></p>{/if}
+	{:else if game.start === 'district'}
+		<p class="say">The district counts on {money(district[1])} a year starting in 2028-29 and hasn't named schools. Your balance uses that number until you change something here.{#if here.picks.length}{' '}The schools below show what it could take. <button type="button" class="link" onclick={() => change(() => {})} disabled={locked}>Use these schools</button>{/if}</p>
+	{/if}
 </div>
 
-{#if game.closures.length}
-	<h3>Your closures</h3>
-	<div class="scroll"><table>
-		<thead><tr><th>Campus</th><th>Year</th><th>What happens</th><th>Students go to</th><th class="n">Miles</th><th class="n">Saves a year</th><th class="n" title="Share of students who could leave the district before the closure stops saving money">Break-even departures</th><th></th></tr></thead>
-		<tbody>
-			{#each groups as { g, list } (g.key)}
-				{@const be = breakEven(data, schools, game, list)}
-				{@const lock = list.some(fixed)}
-				{@const here = rows.filter((x) => list.some((c) => c.id === x.id))}
-				{@const moved = here.reduce((t, x) => t + x.students, 0)}
-				<tr>
-					<th scope="row"><button type="button" class="link" onclick={() => (focus = g.ll)}>{g.name}</button><small>{g.members.length > 1 ? `${list.length === g.members.length ? g.members.length : `${list.length} of ${g.members.length}`} schools, ` : ''}{int(g.enr28)} students{full(g) == null ? '' : `, ${pct(full(g))} full`}</small>{#if g.also.length}<small>Also here: {g.also.join(', ')}. The game doesn't move or count {g.also.length > 1 ? 'them' : 'it'}.</small>{/if}</th>
-					<td><select value={list[0].year} disabled={lock} aria-label="Year for {g.name}" onchange={(e) => editSite(g, { year: +e.currentTarget.value })}>{#each YEARS as y, i}<option value={y} disabled={!open.includes(i)}>{FY[y]}</option>{/each}</select></td>
-					<td><select value={list[0].mode} disabled={lock} aria-label="Type for {g.name}" onchange={(e) => editSite(g, { mode: e.currentTarget.value })}><option value="close">Close and merge</option><option value="share">Move, share a campus</option></select></td>
-					<td>
-						{#each list as c (c.id)}
-							{@const s = byId.get(c.id)}
-							{@const opts = options(s)}
-							{#if g.members.length > 1}<small class="who">{s.name}, {int(s.enr28)} students</small>{/if}
-							{#each [0, 1] as slot}
-								<select value={c.to[slot]?.[0] ?? ''} disabled={lock} aria-label="{slot ? 'Second' : 'First'} receiving school for {s.name}" onchange={(e) => receiver(c, slot, e.currentTarget.value)}>
-									{#if slot}<option value="">No second school</option>{:else if !c.to[0]}<option value="">Pick a school</option>{/if}
-									{#if c.to[slot] && !opts.some((o) => o.id === c.to[slot][0])}<option value={c.to[slot][0]}>{byId.get(c.to[slot][0])?.name}</option>{/if}
-									{#each opts as o}<option value={o.id}>{o.name} ({o.miles.toFixed(1)} mi, {o.free == null ? 'room unknown' : o.free >= 0 ? `${int(o.free)} seats` : 'full'})</option>{/each}
-								</select>
-							{/each}
-							{#if c.to[1]}<label class="split">{Math.round(c.to[0][1] * 100)}% to the first <input type="range" min="0.1" max="0.9" step="0.1" value={c.to[0][1]} disabled={lock} oninput={(e) => edit(c.id, { to: [[c.to[0][0], +e.currentTarget.value], [c.to[1][0], +(1 - e.currentTarget.value).toFixed(2)]] })} /></label>{/if}
-						{/each}
-					</td>
-					<td class="n">{moved ? (here.reduce((t, x) => t + x.miles * x.students, 0) / moved).toFixed(1) : '—'}</td>
-					<td class="n">{be ? money(be.annual) : '—'}{#if be?.bus > 0.05}<small>after {money(be.bus)} of busing</small>{/if}</td>
-					<td class="n">{be && be.pct > 0 ? (be.pct > 100 ? 'over 100%' : pct(be.pct)) : '—'}</td>
-					<td><button type="button" class="link" disabled={lock} onclick={() => toggle(list[0].id)}>Keep open</button></td>
-				</tr>
-			{/each}
-		</tbody>
-	</table></div>
-	<h3>Who is affected</h3>
-	<table class="mix"><thead><tr><th></th><th class="n">Closing schools</th><th class="n">All schools</th></tr></thead><tbody>
-		{#each MIX as [label, f]}<tr><th scope="row">{label}</th><td class="n">{pct(mix(closed, f))}</td><td class="n">{pct(mix(schools, f))}</td></tr>{/each}
+<h3>What {money(target)} a year looks like</h3>
+<div class="scroll"><table class="policies">
+	<thead><tr><th>Policy</th><th class="n">Campuses</th><th class="n">Students moved</th><th class="n">Average trip</th><th class="n">Seats filled now</th><th class="n">Low-income</th><th class="n">One-time cost</th><th class="n">Loses money if this many leave</th></tr></thead>
+	<tbody>{#each compared as c (c.id)}
+		<tr class:on={consol.policy[y] === c.id}>
+			<th scope="row"><label><input type="radio" name="policy-{y}" checked={consol.policy[y] === c.id} disabled={locked} onchange={() => choose(c.id)} /> <span>{POLICIES[c.id].label}<small>{POLICIES[c.id].note}{c.annual < target - 1 ? ` Can only save ${money(c.max)}.` : ''}</small></span></label></th>
+			<td class="n">{int(c.campuses)}</td><td class="n">{int(c.students)}</td><td class="n">{c.miles.toFixed(1)} mi</td><td class="n">{pct(c.full)}</td><td class="n">{pct(mix(members(c.picks), poor))}</td><td class="n">{money(c.moving)}</td><td class="n">{be(c.breakEven)}</td>
+		</tr>{/each}
+	</tbody>
+</table></div>
+<p class="note">Across the district, {pct(mix(schools, poor))} of students are low-income. No student moves more than {game.sites.maxMiles} miles, measured in a straight line, and no receiving school goes over its 2022 seat count.</p>
+
+{#if here.picks.length}
+	<h3>Costs and savings, {year} closures</h3>
+	<table class="ledger"><tbody>
+		<tr><th scope="row">School staff</th><td class="n">{money(fx.staff)}</td></tr>
+		<tr><th scope="row">Utilities</th><td class="n">{money(fx.site)}</td></tr>
+		{#if fx.lease}<tr><th scope="row">Lease income</th><td class="n">{money(fx.lease)}</td></tr>{/if}
+		{#if fx.bus > 0.05}<tr><th scope="row">Added busing</th><td class="n">{money(-fx.bus)}</td></tr>{/if}
+		<tr><th scope="row"><label class="leave">State funding lost if <input type="range" min="0" max="50" step="1" bind:value={game.sites.leave} disabled={!open.length} aria-label="Percent of moved students who leave the district" /> {game.sites.leave}% of these students leave the district</label></th><td class="n">{money(-fx.lost)}</td></tr>
+		<tr class="sum"><th scope="row">Saved a year</th><td class="n">{money(fx.net)}</td></tr>
+		<tr><th scope="row">One-time moving costs, first year</th><td class="n">{money(-fx.moving)}</td></tr>
 	</tbody></table>
+	<p class="note">0% is the best case. A Stanford study of California closures from 2011 to 2019 found that spending and revenue per student both fell by about ${data.assumptions.closure_study.per_pupil}, so closures didn't improve district budgets on average. It also found no drop in the number of principals or other staff. These savings happen only if the positions really close. Nobody publishes how many students would leave, so it's yours to set.</p>
 {/if}
 
-<details open={!turn}><summary>Your closure settings</summary>
-<p>The district doesn't publish these, so they are yours to set.</p>
-<div class="set">
-	<label>Students who leave the district <span><input type="number" min="0" max="100" bind:value={game.sites.leave} disabled={!open.length} /> %</span></label>
-	<label>Custodian jobs that move to the receiving school <span><input type="number" min="0" max="100" step="5" bind:value={game.sites.custodians} disabled={!open.length} /> %</span></label>
-	<label>Utilities an empty building still uses <span><input type="number" min="0" max="100" step="5" bind:value={game.sites.vacant} disabled={!open.length} /> %</span></label>
-	<label>One-time moving cost for each school <span>$<input type="number" min="0" max="20" step="0.1" bind:value={game.sites.moving} disabled={!open.length} /> M</span></label>
-	<label>Bus students when the new school is farther than <span><input type="number" min="0" max="10" step="0.5" bind:value={game.sites.busMiles} disabled={!open.length} /> miles</span></label>
-	<label>Bus cost per student <span>$<input type="number" min="0" max="20000" step="250" bind:value={game.sites.busCost} disabled={!open.length} /> a year</span></label>
-	<label>Lease income per closed site <span>$<input type="number" min="0" max="10" step="0.1" bind:value={game.sites.lease} disabled={!open.length} /> M a year</span></label>
-</div>
-<p>Money from selling a site generally has to go to buildings or major maintenance, so the game does not add it to this balance. A Stanford study of 2011 to 2019 closures found spending per student and revenue per student both fell about ${data.assumptions.closure_study.per_pupil}. State closure-review rules (AB 1912) bind districts under state loans or trustees. They don't bind LAUSD now.</p>
-</details>
+<h3>{here.picks.length ? `Campuses that close before ${year}` : 'Map'}</h3>
+<ClosureMap {sites} picks={here.picks} {earlier} skip={consol.skip} after={sofar.after} ontoggle={click} {focus} />
+{#if here.picks.length}
+	<div class="scroll"><table class="list">
+		<thead><tr><th>Campus</th><th>Students go to</th><th class="n">Saves a year</th><th></th></tr></thead>
+		<tbody>{#each here.picks.slice(0, many) as p (p.site.key)}<tr>
+			<th scope="row"><button type="button" class="link" onclick={() => (focus = [...p.site.ll])}>{p.site.name}</button><small>{level(p.site)}, {int(p.site.enr28)} students, {pct((100 * p.site.enr28) / p.site.seats)} full</small>{#if p.site.also.length}<small>{p.site.also.join(', ')} stays here, so the building stays open.</small>{/if}</th>
+			<td>{#each going(p) as [id, g]}<div>{byId.get(id).name}<small>{int(g.n)} students, {(g.trip / g.n).toFixed(1)} mi{fill(id) == null ? '' : `, ${fill(id)}% full after`}</small></div>{/each}</td>
+			<td class="n">${p.save.toFixed(1)}M</td>
+			<td><button type="button" class="link" disabled={locked} aria-label="Skip {p.site.name}" onclick={() => skip(p.site.key)}>Skip</button></td>
+		</tr>{/each}</tbody>
+	</table></div>
+	{#if here.picks.length > many}<button type="button" class="plain" onclick={() => (many = 999)}>Show all {here.picks.length}</button>{/if}
+	<p class="note">Skip a campus and the next one on the policy's list takes its place. This is our estimate. The district hasn't named any schools.</p>
+{/if}
+{#if skipped.length}<p class="say"><b>Skipped:</b> {#each skipped as g, i}{i ? ', ' : ''}{g.name} <button type="button" class="link" disabled={!open.length} onclick={() => restore(g.key)}>(put back)</button>{/each}</p>{/if}
+{#if manual.length}<p class="say"><b>Also closing, from an older link:</b> {#each manual as g, i}{i ? ', ' : ''}{g.name} <button type="button" class="link" disabled={!open.length} onclick={() => (game.closures = game.closures.filter((c) => siteOf.get(c.id) !== g))}>(keep open)</button>{/each}</p>
+	{#each result.closures.problems as p}<p class="flag">{p.text}</p>{/each}{/if}
 
-<details open={!turn}><summary>All schools</summary>
-<div class="bar">
-	<label>Find <input type="search" bind:value={query} placeholder="School name" /></label>
-	<label>Sort by <select bind:value={sort}>{#each Object.entries(SORT) as [k, [l]]}<option value={k}>{l}</option>{/each}</select></label>
+{#if here.picks.length}
+	<details><summary>Who is affected</summary>
+	<table class="mix"><thead><tr><th></th><th class="n">Closing schools</th><th class="n">All schools</th></tr></thead><tbody>
+		{#each MIX as [label, f]}<tr><th scope="row">{label}</th><td class="n">{pct(mix(members(here.picks), f))}</td><td class="n">{pct(mix(schools, f))}</td></tr>{/each}
+	</tbody></table></details>
+{/if}
+
+<details><summary>Closure settings</summary>
+<p>The district doesn't publish these, so they are yours to set.{#if turn && earlier.length}{' '}Settings that change which schools close are locked, because some already have.{/if}</p>
+<div class="set">
+	{#snippet field(label, key, max, step, before, unit, picks)}<label>{label} <span>{before}<input type="number" min="0" {max} {step} bind:value={game.sites[key]} disabled={!open.length || (picks && turn && earlier.length > 0)} /> {unit}</span></label>{/snippet}
+	{@render field('Farthest a student can move', 'maxMiles', 10, 0.5, '', 'miles', true)}
+	{@render field('Bus students when the new school is farther than', 'busMiles', 10, 0.5, '', 'miles', true)}
+	{@render field('Bus cost per student', 'busCost', 20000, 250, '$', 'a year', true)}
+	{@render field('Custodian jobs that move to the receiving school', 'custodians', 100, 5, '', '%', true)}
+	{@render field('Utilities an empty building still uses', 'vacant', 100, 5, '', '%', true)}
+	{@render field('Lease income per closed campus', 'lease', 10, 0.1, '$', 'M a year', true)}
+	{@render field('One-time moving cost for each school', 'moving', 20, 0.1, '$', 'M', false)}
 </div>
-<div class="scroll"><table>
-	<thead><tr><th>Close</th><th>Campus</th><th>Level</th><th>Region</th><th class="n">Students 2027-28</th><th class="n">Seats ({schools[0]?.cap?.[0] ?? 2022})</th><th class="n">Full</th><th class="n">Site staff per student</th></tr></thead>
-	<tbody>{#each list.slice(0, many) as g (g.key)}
-		{@const on = g.members.some((s) => closing.has(s.id))}
-		<tr>
-		<td><input type="checkbox" checked={on} disabled={g.members.some((s) => closing.has(s.id) && fixed(closing.get(s.id)))} aria-label="Close {g.name}" onchange={() => toggle(g.members[0].id)} /></td>
-		<th scope="row">{#if g.members.length > 1}{g.name}{/if}{#each g.members as s}<svelte:element this={g.members.length > 1 ? 'small' : 'span'}>{#if s.cds}<a href="/school/{s.cds}">{s.name}</a>{:else}{s.name}{/if}{s.charter ? ' (affiliated charter)' : ''}</svelte:element>{/each}</th><td>{[...new Set(g.members.map((s) => LEVELS[s.level]))].join(', ')}</td><td>{g.members[0].region}</td><td class="n">{int(g.enr28)}</td><td class="n">{int(g.seats)}</td><td class="n">{pct(full(g))}</td><td class="n">${int(site(g))}</td>
-	</tr>{/each}</tbody>
-</table></div>
-{#if list.length > many}<button type="button" class="plain" onclick={() => (many += 50)}>Show 50 more of {list.length}</button>{/if}
+<p>Special education schools and affiliated charters never close here, and neither does a campus that would save less than $100,000 a year. Schools that share a campus close together. Money from selling a site generally has to go to buildings or major maintenance, so it isn't counted. State closure-review rules (AB 1912) bind districts under state loans or trustees. They don't bind LAUSD now.</p>
 </details>
 
 <style>
-	p { max-width: 46rem; font-size: 0.92rem; }
-	summary { cursor: pointer; font-weight: 600; font-size: 1.05rem; margin: 1rem 0 0.4rem; }
-	.totals { display: flex; flex-wrap: wrap; gap: 0.4rem 1.6rem; margin: 0.6rem 0; font-size: 0.9rem; color: #52514e; }
-	.totals b { font-size: 1.15rem; color: #211d18; }
-	.two { display: grid; grid-template-columns: minmax(0, 1fr) 250px; gap: 1rem; }
-	fieldset { border: 1px solid #e8e1d5; border-radius: 10px; background: #fff; display: flex; flex-direction: column; gap: 0.45rem; font-size: 0.87rem; align-self: start; margin: 0; }
-	legend { font-weight: 600; }
-	fieldset label { display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; }
-	fieldset .chk { justify-content: flex-start; }
-	.bar { display: flex; flex-wrap: wrap; gap: 0.4rem 1.2rem; margin: 0.5rem 0; font-size: 0.88rem; }
-	input, select, button { font: inherit; max-width: 100%; }
-	input[type='number'] { width: 4.8rem; text-align: right; }
-	button { background: #b0552f; color: #fff; border: 0; border-radius: 7px; padding: 0.4rem 0.8rem; cursor: pointer; }
-	button:disabled { opacity: 0.5; cursor: default; }
-	.plain { background: #fff; color: #52514e; border: 1px solid #d7cfc0; }
-	.link { background: none; color: #1c5cab; padding: 0; text-align: left; text-decoration: underline; font-weight: 500; }
-	.scroll { overflow-x: auto; }
-	table { border-collapse: collapse; width: 100%; font-size: 0.85rem; }
-	.mix { width: auto; min-width: 20rem; }
-	th, td { padding: 0.3rem 0.7rem 0.3rem 0; border-bottom: 1px solid #f0eadf; text-align: left; font-weight: 500; vertical-align: top; }
-	thead th { color: #6f6a61; font-size: 0.78rem; }
-	td select { display: block; width: 15rem; margin-bottom: 0.2rem; font-size: 0.82rem; }
-	td:nth-child(2) select, td:nth-child(3) select { width: auto; }
-	small { display: block; color: #6f6a61; }
-	.split { font-size: 0.78rem; }
-	.who:not(:first-child) { margin-top: 0.4rem; }
-	.n { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
-	.set { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 0.35rem 2rem; font-size: 0.88rem; }
-	.set label { display: flex; justify-content: space-between; gap: 0.6rem; align-items: center; }
+	p { max-width: 48rem; font-size: 0.92rem; }
+	h3 { margin: 1.1rem 0 0.4rem; font-size: 1.05rem; }
+	.lever { margin: 0.5rem 0 0.8rem; max-width: 48rem; }
+	.lever label, .pickyear { font-weight: 600; font-size: 0.95rem; }
+	.row { display: flex; flex-wrap: wrap; gap: 0.4rem 1rem; align-items: center; }
+	.row input[type='range'] { flex: 1 1 14rem; min-width: 0; accent-color: #2a78d6; height: 2rem; }
+	.row span { white-space: nowrap; }
+	.say { margin: 0.25rem 0; }
+	.note { margin: 0.4rem 0; font-size: 0.86rem; color: #52514e; }
 	.flag { color: #8c3f1f; }
-	@media (max-width: 760px) { .two { grid-template-columns: minmax(0, 1fr); } .set { grid-template-columns: minmax(0, 1fr); } }
+	summary { cursor: pointer; font-weight: 600; margin: 0.8rem 0 0.4rem; }
+	input, select, button { font: inherit; max-width: 100%; }
+	.set input { width: 4.8rem; text-align: right; }
+	.plain { background: #fff; color: #52514e; border: 1px solid #d7cfc0; border-radius: 7px; padding: 0.4rem 0.8rem; cursor: pointer; margin: 0.4rem 0; }
+	.link { background: none; border: 0; color: #1c5cab; padding: 0; text-align: left; text-decoration: underline; cursor: pointer; }
+	button:disabled { opacity: 0.5; cursor: default; }
+	.scroll { overflow-x: auto; }
+	table { border-collapse: collapse; width: 100%; font-size: 0.87rem; }
+	.mix, .ledger { width: auto; min-width: 20rem; max-width: 100%; }
+	th, td { padding: 0.35rem 0.8rem 0.35rem 0; border-bottom: 1px solid #f0eadf; text-align: left; font-weight: 500; vertical-align: top; }
+	thead th { color: #6f6a61; font-size: 0.78rem; vertical-align: bottom; }
+	.policies tbody th { min-width: 15rem; max-width: 22rem; }
+	.policies label { display: flex; gap: 0.5rem; align-items: baseline; cursor: pointer; }
+	.policies .on { background: #f3e6dd; }
+	.sum > * { font-weight: 700; border-top: 1px solid #b9b2a5; }
+	.leave { display: flex; flex-wrap: wrap; gap: 0.3rem 0.5rem; align-items: center; }
+	.leave input { width: 8rem; accent-color: #2a78d6; }
+	.n { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+	thead .n { white-space: normal; max-width: 7rem; }
+	small { display: block; color: #6f6a61; font-size: 0.78rem; font-weight: 400; }
+	.set { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 0.35rem 2rem; font-size: 0.88rem; max-width: 60rem; }
+	.set label { display: flex; justify-content: space-between; gap: 0.6rem; align-items: center; }
+	.set span { white-space: nowrap; }
+	@media (max-width: 760px) { .set { grid-template-columns: minmax(0, 1fr); } .policies small { display: none; } .policies tbody th { min-width: 9rem; } table { font-size: 0.82rem; } th, td { padding-right: 0.55rem; } }
 </style>

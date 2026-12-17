@@ -91,7 +91,6 @@
 
 {#if step === 'closures'}
 	{#if schools.length}
-		<p>Schools you pick now close before the {year} school year. Closures from other turns stay in place, and you can change them by going back to that year.</p>
 		<Closures {data} {schools} bind:game {result} open={[y]} turn />
 	{:else}<p>Loading schools…</p>{/if}
 {:else if step === 'where'}
