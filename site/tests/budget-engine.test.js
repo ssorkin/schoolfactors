@@ -197,19 +197,59 @@ test('teacher layoffs go up the salary steps and end at the average', () => {
 
 test('a turn: planned cuts set the notices, and spring layoffs cannot exceed them', () => {
 	const at = ['clerical', 'gf_unres', { type: 'district' }, 2028];
+	const each = B.costPerPosition(data, 'clerical', 'gf_unres', true);
 	const s = B.newState();
 	assert.deepEqual(B.noticesFor(data, schools, s, 0, 10), {});
-	s.cuts = B.withCut(s.cuts, ...at, 101);
-	assert.equal(B.cutAt(s.cuts, ...at), 101);
+	s.cuts = B.withCut(s.cuts, ...at, 101 * each);
+	near(B.cutAt(s.cuts, ...at), 101 * each);
 	const sent = B.noticesFor(data, schools, s, 0, 10);
 	assert.deepEqual(sent, { clerical: 112 });
-	s.notices = [sent, null, null];
-	s.cuts = B.withCut(s.cuts, ...at, 200);
+	s.notices = [{ ...sent, plan: 3000 }, null, null];
+	near(B.maxSaving(data, schools, s, ...at), 112 * each, 0.1);
+	s.cuts = B.withCut(s.cuts, ...at, 200 * each);
 	assert.equal(s.cuts.length, 1);
 	const r = B.run(data, schools, s);
 	near(r.cuts.layoffs[0], 112);
 	near(r.cuts.list[0].blocked, 88);
 	assert.equal(B.withCut(s.cuts, ...at, 0).length, 0);
+});
+
+test('a dollar cut saves that amount, and the position count matches cutting those positions', () => {
+	const cut = (o, edit) => go((s) => { edit?.(s); s.cuts.push({ job: 'teachers', fund: 'gf_unres', scope: { type: 'district' }, year: 2028, ...o }); });
+	for (const edit of [null, (s) => (s.attrition = 2), (s) => (s.seniority = false)]) {
+		const a = cut({ save: 100 }, edit).cuts.list[0];
+		near(a.saved, 100, 1e-6);
+		near(cut({ fte: a.applied }, edit).cuts.list[0].saved, 100, 1e-6);
+	}
+	near(cut({ save: 100 }, (s) => (s.seniority = false)).cuts.list[0].applied, 1e8 / data.jobs.teachers.funds.gf_unres.avg_cost, 0.01);
+	const all = cut({ save: 1e5 }).cuts.list[0];
+	assert.ok(all.capped);
+	near(all.applied, data.jobs.teachers.funds.gf_unres.fte);
+});
+
+test('the amount needed from layoffs closes the gap, barely', () => {
+	for (const y of [0, 1, 2]) {
+		const need = B.neededFrom(base, y);
+		const at = (save) => go((s) => (s.cuts = B.withCut([], 'teachers', 'gf_unres', { type: 'district' }, B.YEARS[y], save))).pass.slice(y + 1).every(Boolean);
+		assert.ok(at(need + 0.01) && !at(need - 1), `year ${y}: ${need}`);
+	}
+});
+
+test('rejecting the plan layoffs loses only that year\'s new savings', () => {
+	const s = B.newState();
+	const v = B.planLayoffs(data, s, 0);
+	near(v.amount, 547);
+	assert.equal(v.lines.length, 7);
+	near(B.planLayoffs(data, s, 1).amount, 100); // SENI goes from 400 to 500
+	near(B.planLayoffs(data, s, 2).amount, 0);
+	near(go((x) => (x.rif = [false, true, true])).inYear[0], -547);
+	near(go((x) => (x.rif = [false, true, true])).inYear[1], 0); // approved a year later
+	near(go((x) => (x.rif = [true, false, true])).inYear[1], -100);
+	near(go((x) => (x.rif = [false, false, true])).inYear[2], 0);
+	near(go((x) => (x.rif = [false, false, false])).inYear[2], -647);
+	near(B.planLayoffs(data, { ...s, rif: [false, true, true] }, 1).amount, 647);
+	assert.equal(B.planLayoffs(data, B.newState('none'), 0).amount, 0);
+	near(B.planPositions(data, s)[0], v.positions, 1e-6);
 });
 
 test('LCFF parts add to the report, and COLA skips the part that gets none', () => {
@@ -233,4 +273,11 @@ test('the district projection follows from its own ADA and COLA, with TIIG held 
 test('a higher COLA makes each lost student cost more', () => {
 	const lost = (cola) => go((s) => { s.enrollment = 'slides'; s.revenue.cola = [cola, 0, 0]; }).effects.find((e) => e.id === 'enroll').d[2];
 	near(lost(5) / lost(0), 1.083 / 1.033, 1e-6);
+});
+
+test('a shared link keeps the notices sent and the board votes', () => {
+	const s = B.newState();
+	s.notices = [{ teachers: 40, plan: 3884 }, null, null];
+	s.rif = [true, false, true];
+	assert.deepEqual(B.decode(B.encode(s)), s);
 });

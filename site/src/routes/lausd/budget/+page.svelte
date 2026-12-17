@@ -50,12 +50,15 @@
 	}
 	function setMode(turns) { begin(game.start, turns); }
 	let needed = $derived(play && !done && play.turn % 2 === 0 ? B.noticesFor(data, schools, $state.snapshot(game), y0, play.cushion) : {});
+	let vote = $derived(play && !done ? B.planLayoffs(data, $state.snapshot(game), y0) : null);
 	let notices = $derived(Object.values(needed).reduce((a, b) => a + b, 0));
 	function advance(send) {
 		const t = play.turn;
 		if (t % 2 === 0) {
-			game.notices[y0] = send ? $state.snapshot(needed) : {};
-			play.log.push(`${PHASES[t]}: ${send && notices >= 0.5 ? `${int(notices)} layoff notices sent` : 'no layoff notices sent'}.`);
+			const plan = game.rif[y0] ? Math.ceil(vote.positions - 1e-6) : 0;
+			const n = (send ? notices : 0) + plan;
+			play.log.push(`${PHASES[t]}: ${n >= 0.5 ? `${plan ? 'about ' : ''}${int(n)} layoff notices sent` : 'no layoff notices sent'}${vote.amount && !game.rif[y0] ? `. The board rejected ${money(vote.amount)} of the plan's cuts` : ''}.`);
+			game.notices[y0] = { ...(send ? $state.snapshot(needed) : {}), plan };
 		} else {
 			const ok = result.pass.slice(y0 + 1, y0 + 4).every(Boolean);
 			play.log.push(`${PHASES[t]}: adopted ${FY[YEARS[y0]]} with ${money(result.unassigned[y0 + 1])} left at year-end. ${ok ? 'It meets the reserve test through 2029-30.' : 'It does not meet the reserve test through 2029-30.'}`);
@@ -92,7 +95,8 @@
 	function stress(v) { for (const r of rows) if (r.lean === 'optimistic') r.apply(game, v); }
 	let stressed = $derived(rows.filter((r) => r.lean === 'optimistic').every((r) => r.on(game)));
 
-	let fteCut = $derived(Object.values(result.cuts.fte[2]).reduce((a, b) => a + b, 0) + Object.values(result.closures.fte[2]).reduce((a, b) => a + b, 0));
+	let planCut = $derived(B.planPositions(data, game));
+	let fteCut = $derived(planCut[2] + Object.values(result.cuts.fte[2]).reduce((a, b) => a + b, 0) + Object.values(result.closures.fte[2]).reduce((a, b) => a + b, 0));
 	let gap = $derived([1, 2, 3].map((i) => result.available[i] - result.standard[i]));
 	let verdict = $derived.by(() => {
 		const miss = [1, 2, 3].filter((i) => !result.pass[i]);
@@ -172,7 +176,7 @@
 	<BalanceChart official={result.official} yours={result.unassigned} pass={result.pass} />
 	<dl>
 		<div><dt>Balance change in 2029-30</dt><dd>{money(result.annual2030, true)}</dd></div>
-		<div><dt>Positions you cut</dt><dd>{int(fteCut)}</dd></div>
+		<div><dt>Positions cut, estimated</dt><dd>{int(fteCut)}</dd></div>
 		<div><dt>Schools closed</dt><dd>{int(result.closures.rows.length)}</dd></div>
 		<div><dt>One-time money, net</dt><dd>{money(result.oneTime)}</dd></div>
 	</dl>
@@ -183,7 +187,7 @@
 	<section class="turn">
 		{#if done}
 			<h3>Final report</h3>
-			<p>{result.pass.every(Boolean) ? 'The district meets its reserve in every year.' : 'The district misses its reserve.'} You ended 2029-30 with {money(result.unassigned[3])}, against {money(result.official[3])} in the district's projection. You cut {int(fteCut)} positions, sent {int(result.cuts.layoffs.reduce((a, b) => a + b, 0))} people layoffs, and moved {int(result.closures.moved[2])} students.</p>
+			<p>{result.pass.every(Boolean) ? 'The district meets its reserve in every year.' : 'The district misses its reserve.'} You ended 2029-30 with {money(result.unassigned[3])}, against {money(result.official[3])} in the district's projection. You cut about {int(fteCut)} positions{planCut[2] >= 0.5 ? `, including about ${int(planCut[2])} in the plan's own cuts,` : ''} and moved {int(result.closures.moved[2])} students.</p>
 			<button onclick={() => begin(game.start, true)}>Play again</button>
 		{:else}
 			<TurnPanel {data} {schools} bind:game bind:play {result} {needed} august={B.augustWindow(data, game, y0)}
@@ -202,6 +206,7 @@
 		<p class="flag">The school data didn't load. Reload the page to try again.</p>
 	{:else if tab === 'plan'}
 		{#if noticeOpen.length < open.length}<p class="flag">Cuts marked "Needs layoff notices" are locked for {FY[YEARS[y0]]}, because the March 15 deadline has passed.</p>{/if}
+		{#if play && game.rif.some((v) => !v)}<p class="flag">The board rejected layoff notices for {game.rif.map((v, i) => v ? null : FY[YEARS[i]]).filter(Boolean).join(' and ')}. New cuts marked "Needs layoff notices" save nothing in {game.rif.filter((v) => !v).length > 1 ? 'those years' : 'that year'}, whatever the sliders show.</p>{/if}
 		<p>These are the cuts and transfers the district already counts on. Lower one and the balance drops. Most are already at the most they can save. Items marked "Not a decision" or "State or federal decision" stay on when you start with no plan.</p>
 		{#each data.plan.filter((l) => (l.amounts[1] || l.amounts[2]) && l.id !== 'furlough') as l (l.id)}
 			<Lever label={l.label} auth={l.auth} tag={l.status} values={planNow(l)} years={[0, 1]} open={l.auth === 'layoff' ? noticeOpen : open} district={l.amounts.slice(1)}
@@ -270,7 +275,7 @@
 				<thead><tr><th></th><th class="n">District</th>{#each compared as c, i}<th class="n"><input value={c.name} aria-label="Name of plan {i + 1}" onchange={(e) => { saved[i].name = e.currentTarget.value; store(); }} /></th>{/each}</tr></thead>
 				<tbody>
 					{#each [1, 2, 3] as i}<tr><th scope="row">{FY[YEARS[i - 1]]} balance</th><td class="n">{money(result.official[i])}</td>{#each compared as c}<td class="n">{c.r.pass[i] ? '✓' : '✕'} {money(c.r.unassigned[i])}</td>{/each}</tr>{/each}
-					<tr><th scope="row">Positions cut</th><td class="n">—</td>{#each compared as c}<td class="n">{int([c.r.cuts, c.r.closures].flatMap((x) => Object.values(x.fte[2])).reduce((a, b) => a + b, 0))}</td>{/each}</tr>
+					<tr><th scope="row">Positions cut, estimated</th><td class="n">{int(B.planPositions(data, B.newState())[2])}</td>{#each compared as c}<td class="n">{int([c.r.cuts, c.r.closures].flatMap((x) => Object.values(x.fte[2])).reduce((a, b) => a + b, B.planPositions(data, B.decode(c.s))[2]))}</td>{/each}</tr>
 					<tr><th scope="row">Schools closed</th><td class="n">—</td>{#each compared as c}<td class="n">{c.r.closures.rows.length}</td>{/each}</tr>
 					<tr><th scope="row">Students moved</th><td class="n">—</td>{#each compared as c}<td class="n">{int(c.r.closures.moved[2])}</td>{/each}</tr>
 					<tr><th scope="row">One-time money, net</th><td class="n">—</td>{#each compared as c}<td class="n">{money(c.r.oneTime)}</td>{/each}</tr>

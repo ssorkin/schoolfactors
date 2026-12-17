@@ -213,6 +213,39 @@ def pools() -> dict:
     return out
 
 
+def plan_positions(cur: dict) -> dict[str, float]:
+    """Estimated positions per $1M for each plan line the district marks as needing layoffs.
+
+    SENI, BSAP and HEET use what schools bought with that money in 2026-27, so the part
+    spent on supplies and contracts counts as no positions. Norm positions use the average
+    school position. The charter grant uses the mix of all unrestricted school spending.
+    Central office and police use the district's own figure (400 positions, $73.5M).
+    """
+    df = _table("school_budget")
+
+    def per_million(fund: str, jobs_only: bool = False) -> float:
+        sub = df.filter(pl.col("fund") == fund)
+        fte = sub.filter(pl.col("line").is_in(list(JOBS)))["fte"].sum()
+        spent = pl.col("line").is_in(list(JOBS)) if jobs_only else pl.col("line") == "total"
+        return round(fte / (sub.filter(spent)["budget"].sum() / 1e6), 3)
+
+    c = cur["assumptions"]["central_position"]
+    central = round(c["positions"] / c["savings"], 3)
+    out = {
+        "seni2": per_million("seni"),
+        "bsap": per_million("bsap_heet"),
+        "heet": per_million("bsap_heet"),
+        "norm": per_million("gf_unres", jobs_only=True),
+        "charter_grant": per_million("gf_unres"),
+        "central_positions": central,
+        "police": central,
+    }
+    need = {line["id"] for line in cur["plan"] if line["auth"] == "layoff"}
+    if need != set(out):
+        raise ValueError(f"layoff plan lines without a position estimate: {need ^ set(out)}")
+    return out
+
+
 def history() -> list[dict]:
     """LAUSD General Fund actuals by year ($M), from CDE's SACS files.
 
@@ -336,6 +369,7 @@ def export_lausd_budget() -> None:
         norms.setdefault(table, []).append([lo, hi, fte])
     cur |= {"jobs": pools(), "norms": norms, "teaching": teaching()}
     cur["teacher_steps"] = teacher_steps()
+    cur["plan_positions"] = plan_positions(cur)
     cur["history"] = history()
     _write("budget.json", cur)
     _write("budget_schools.json", schools)

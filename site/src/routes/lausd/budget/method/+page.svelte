@@ -17,6 +17,9 @@
 		['Cost of laid-off teachers', `Lowest salary steps first. The first step costs ${Math.round(100 * b.teacher_steps.steps[0].ratio)}% of the average teacher, and the cost rises as cuts go deeper. Salary step stands in for seniority, though it also credits some outside experience. Headcounts are from 2024-25, when the schedule had eight education levels. The 2027-28 schedule has six, so levels are matched by position. Pay differs by about 8% across levels at the same step.`, 'derived', src('j90')],
 		['Cost of laid-off administrators, counselors and librarians', 'Lowest step on the 2027-28 rate sheet. Jobs without a clear schedule use the average.', 'derived', src('budget_dev')],
 		['Central office position', `$${int((A.central_position.savings / A.central_position.positions) * 1e6)}, from about 400 positions and $73.5M`, 'derived', src('slides', 'slide 18')],
+		['Positions behind a layoff amount', 'You enter dollars. The game divides by the cost of a position, including benefits, and counts up from the newest employees.', 'derived', src('school_budgets')],
+		["Positions in the plan's own layoffs", `The district publishes a count only for the central office. For SENI, BSAP and HEET, the game uses what schools bought with that money in 2026-27: about ${b.plan_positions.seni2.toFixed(1)} positions per $1M of SENI. Other school lines use the average for schools, and police uses the central office average. Vacant positions are included.`, 'derived', src('school_budgets')],
+		["Board vote on the plan's layoffs", 'If the board rejects the notices, none of the new savings from those lines count that year. The district says the same in its June 2026 budget slides.', 'reported', src('june', 'slide 39')],
 		['Furlough day', money(A.furlough_day.value), 'reported', src('slides', 'slide 21')],
 		['Furlough split by employee group', 'By share of unrestricted salaries', 'derived', src('report', '58')],
 		['Penalty for days below 180', '0.56% of formula funding per day, up to five days', 'derived', src('ec46208')],
@@ -66,6 +69,7 @@
 <ul>
 	<li>Effects on learning, safety, approval or strikes. There is no measured basis here for putting a number on them.</li>
 	<li>How families choose. Students go where you send them, and the departure rate is yours to set.</li>
+	<li>Overlap between the plan's layoffs and yours. The plan's would also reach the newest teachers, so your own teacher cuts may save more per person than shown.</li>
 	<li>Unemployment costs and severance after layoffs, and any limits on cutting special education spending.</li>
 	<li>Changes to 2026-27. That year's budget is already being spent.</li>
 	<li>Any detail behind the district's 2029-30 figure. It published only the balance and an enrollment forecast.</li>
