@@ -1,0 +1,30 @@
+# Map points that replace wrong coordinates in CDE's public schools directory.
+#
+# Add a school only when its own district places the same campus elsewhere and the street
+# address or ZIP code backs the district. A school that has moved is not an error: Girls
+# Academic Leadership Academy and Boyle Heights Hilda Solis High differ from LAUSD's older
+# file because the directory has their newer address, so they are not listed.
+
+- cds: "19647336019582"
+  name: Twentieth Street Elementary
+  ll: [34.02282, -118.25008]
+  note: The directory gives 1358 East Walnut Street (a Pasadena address) with this ZIP 90011. LAUSD lists 1353 E 20th St, 90011.
+  source: https://services3.arcgis.com/9QBcCnjxM5EBVdGe/ArcGIS/rest/services/School_Points/FeatureServer/0
+
+- cds: "19647330124412"
+  name: Sotomayor Arts and Sciences Magnet
+  ll: [34.10287, -118.23942]
+  note: Both sources give 2050 San Fernando Road, 90065. The directory point is 18 miles away in the San Fernando Valley.
+  source: https://services3.arcgis.com/9QBcCnjxM5EBVdGe/ArcGIS/rest/services/School_Points/FeatureServer/0
+
+- cds: "19647330102913"
+  name: Middle College High
+  ll: [33.92842, -118.30646]
+  note: Both sources give 1600 (West) Imperial Highway, 90047. The directory point is on East Imperial Highway.
+  source: https://services3.arcgis.com/9QBcCnjxM5EBVdGe/ArcGIS/rest/services/School_Points/FeatureServer/0
+
+- cds: "19647336066278"
+  name: Loren Miller Elementary
+  ll: [33.96928, -118.28925]
+  note: Both sources give 830 West 77th Street, 90044. The directory point is on East 77th Street.
+  source: https://services3.arcgis.com/9QBcCnjxM5EBVdGe/ArcGIS/rest/services/School_Points/FeatureServer/0

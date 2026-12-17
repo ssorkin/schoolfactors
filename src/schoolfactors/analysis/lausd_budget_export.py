@@ -17,6 +17,7 @@ import duckdb
 import polars as pl
 import yaml
 
+from schoolfactors.analysis.coordinates import corrected_points
 from schoolfactors.analysis.lausd_export import SITE_DATA, _capacity, _index_rows, _write
 from schoolfactors.paths import DUCKDB_PATH, PARQUET_DIR, REPO_ROOT
 
@@ -182,6 +183,7 @@ def campuses(con) -> list[dict]:
         .agg(pl.col("budget").sum())
         .iter_rows()
     )
+    fixed = {cds: list(ll) for cds, ll in corrected_points().items()}
     out = []
     for r in proj.filter(pl.col("cost_center") == pl.col("home_school")).iter_rows(named=True):
         cc = r["cost_center"]
@@ -198,7 +200,7 @@ def campuses(con) -> list[dict]:
                 "special": r["school_type"] == "Special Education School",
                 "charter": r["affiliated_charter"],
                 "region": region.get(cc),
-                "ll": idx.get("ll") or sites.get(cds),
+                "ll": fixed.get(cds) or idx.get("ll") or sites.get(cds),
                 "enr27": round(enr27.get(cc, 0)) or None,
                 "enr28": round(enr28[cc]),
                 "grades": grades[cc],  # K, 1 … 12; special day classes are not by grade

@@ -17,6 +17,7 @@ from collections.abc import Callable
 import duckdb
 import polars as pl
 
+from schoolfactors.analysis.coordinates import corrected_points
 from schoolfactors.paths import DUCKDB_PATH, PARQUET_DIR, REPO_ROOT
 
 SITE_DATA = REPO_ROOT / "site" / "static" / "data"
@@ -796,7 +797,7 @@ def run_export() -> None:
     }
     # District/county rows missing their own directory coordinates fall back
     # to the unweighted centroid of their schools.
-    latlon_map = {r[0]: (r[1], r[2]) for r in latlon_rows}
+    latlon_map = {r[0]: (r[1], r[2]) for r in latlon_rows} | corrected_points()
     cent: dict[str, list[float]] = {}
     for scds, (lat, lon) in list(latlon_map.items()):
         if scds.endswith("0000000"):

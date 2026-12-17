@@ -1,0 +1,20 @@
+id: cde-directory-wrong-coordinates
+dataset: directory
+years: [2026]
+kind: source-error
+title: CDE's school directory puts four LAUSD campuses in the wrong place
+description: >
+  The directory's coordinates for four LAUSD schools are 2 to 18 miles from the campus.
+  Twentieth Street Elementary (ZIP 90011, South Los Angeles) carries a Pasadena street
+  address, 1358 East Walnut Street, and is mapped there. The other three have the right
+  address but the wrong point: Sotomayor Arts and Sciences Magnet, Middle College High and
+  Loren Miller Elementary.
+evidence: >
+  directory_raw latitude/longitude compared with lausd_capacity_raw for 711 campuses. Six
+  differ by more than a mile and the next largest gap is 0.4 miles. LAUSD's School Points
+  layer agrees with the capacity file for all four listed here. The other two, Girls
+  Academic Leadership Academy and Boyle Heights Hilda Solis High, have a newer address in
+  the directory and are treated as moves.
+handling: >
+  curated/school_coordinates.yaml replaces the four points. Other districts have not been
+  checked, because this comparison needs a second source of coordinates.
