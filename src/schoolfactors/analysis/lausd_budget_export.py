@@ -113,13 +113,17 @@ def _scores(cds: str | None) -> dict | None:
     if not rows:
         return None
     year = max(r["year"] for r in rows)
-    out: dict = {"year": year}
-    for subject in ("ela", "math"):
-        now = [r for r in rows if r["year"] == year and r["subject"] == subject and r["n"]]
+
+    def gap(subject: str, y: int) -> int | None:
+        now = [r for r in rows if r["year"] == y and r["subject"] == subject and r["n"]]
         n = sum(r["n"] for r in now)
-        points = sum((r["mean"] - r["state_mean"]) * r["n"] for r in now) / n if n else None
+        return round(sum((r["mean"] - r["state_mean"]) * r["n"] for r in now) / n) if n else None
+
+    years = sorted({r["year"] for r in rows})
+    out: dict = {"year": year, "trend": [[y, gap("ela", y), gap("math", y)] for y in years]}
+    for subject in ("ela", "math"):
         met = page.get(f"pass_{subject}") if page.get("pass_year") == year else None
-        out[subject] = [None if points is None else round(points), met]
+        out[subject] = [gap(subject, year), met]
     return out
 
 

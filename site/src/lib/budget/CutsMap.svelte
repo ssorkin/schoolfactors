@@ -35,7 +35,7 @@
 	// The card always counts every cut, whichever layer the map is showing.
 	let named = $derived([...schools].sort((a, b) => a.name.localeCompare(b.name)));
 	let card = $derived.by(() => {
-		const s = schools.find((x) => x.id === (near ?? held));
+		const s = schools.find((x) => x.id === (held ?? near));
 		if (!s) return null;
 		const parts = cuts.layers.map((l) => [l.label, l.by.get(s.id) ?? 0, l.id]).filter(([, v]) => v > 0.0005);
 		const cut = parts.reduce((t, [, v]) => t + v, 0);
@@ -43,7 +43,23 @@
 	});
 	const SOURCES = [['gf_unres', 'General purpose'], ['sped', 'Special education'], ['seni', 'SENI (student need)'], ['gf_res', 'Other restricted'], ['title1', 'Title I (federal)'], ['bsap_heet', 'BSAP and HEET']];
 	const CENTRAL = [['admin', 'General administration'], ['support', 'Teacher and curriculum support'], ['buildings', 'Building operations, maintenance'], ['busing', 'Busing, mostly magnet'], ['sped', 'Special education busing, support']];
-	const points = (v) => (v === 0 ? 'at the state average' : `${Math.abs(v)} points ${v > 0 ? 'above' : 'below'} the state average`);
+	const centralOf = (s) => Object.values(s.central).reduce((t, v) => t + v, 0);
+	const signed = (v) => (v == null ? '—' : v > 0 ? `+${v}` : v < 0 ? `−${-v}` : '0');
+	// Small trend line: points from the state average, with breaks where a year has no test.
+	const W = 92, H = 26;
+	function trend(rows, k) {
+		const all = rows.flatMap((r) => [r[1], r[2]]).filter((v) => v != null);
+		const hi = Math.max(10, ...all), lo = Math.min(-10, ...all), y0 = rows[0][0], span = Math.max(1, rows.at(-1)[0] - y0);
+		const x = (y) => 3 + ((W - 6) * (y - y0)) / span, y = (v) => 3 + ((H - 6) * (hi - v)) / (hi - lo);
+		let d = '', last = null;
+		for (const r of rows) {
+			if (r[k] == null) continue;
+			d += `${last != null && r[0] - last === 1 ? 'L' : 'M'}${x(r[0]).toFixed(1)} ${y(r[k]).toFixed(1)}`;
+			last = r[0];
+		}
+		const dots = rows.filter((r) => r[k] != null).map((r) => [x(r[0]), y(r[k]), r[0], r[k]]);
+		return { d, zero: y(0), dots };
+	}
 	function closest(e, reach) {
 		let best = null, d = reach;
 		for (const s of schools) {
@@ -63,9 +79,10 @@
 			dots = L.layerGroup().addTo(map);
 			ring = L.circleMarker([34, -118], { radius: 9, color: '#211d18', weight: 3, fillColor: '#fff', fillOpacity: 0.35, interactive: false });
 			map.on('zoomend', () => dots.eachLayer((d) => d.setRadius(size())));
-			map.on('mousemove', (e) => { near = closest(e, 45); });
+			map.on('mousemove', (e) => { near = held ? null : closest(e, 45); });
 			map.on('mouseout', () => { near = null; });
-			map.on('click', (e) => { const id = closest(e, 45); held = id === held ? null : id; near = null; });
+			map.on('click', (e) => { const id = closest(e, 45); if (id) held = id; near = null; });
+			map.on('keydown', (e) => { if (e.originalEvent.key === 'Escape') held = null; });
 			el._leafletMap = map; // test hook, as in DistrictMap
 			ready = true;
 		});
@@ -134,23 +151,35 @@
 	<aside>
 		{#if card}
 			{@const s = card.s}
-			<h4>{#if s.cds}<a href="/school/{s.cds}">{s.name}</a>{:else}{s.name}{/if}</h4>
+			<div class="top">
+				<h4>{#if s.cds}<a href="/school/{s.cds}">{s.name}</a>{:else}{s.name}{/if}</h4>
+				{#if held}<button onclick={() => { held = null; near = null; }}>Unpin</button>{:else}<small>Click to pin</small>{/if}
+			</div>
 			<p>{LEVELS[s.level]}{s.charter ? ', affiliated charter' : ''}, {int(s.enr27)} students{s.econ == null ? '' : `, ${Math.round(100 * s.econ)}% low-income`}</p>
-			<h5>Test scores{s.scores ? `, ${s.scores.year}` : ''}</h5>
 			{#if s.scores}
-				{#each [['English', s.scores.ela], ['Math', s.scores.math]] as [label, [gap, met]]}
-					<p><b>{label}:</b> {gap == null ? 'not reported' : points(gap)}{met == null ? '' : `; ${met}% met the standard`}</p>
-				{/each}
-			{:else}<p>Not reported for this school.</p>{/if}
+				<table class="money tests">
+					<thead><tr><th colspan="2">Test scores vs. state average</th><th>{s.scores.trend.length > 1 ? `${s.scores.trend[0][0]}–${s.scores.year}` : ''}</th><th class="n">Met standard</th></tr></thead>
+					<tbody>
+						{#each [['English', s.scores.ela, 1], ['Math', s.scores.math, 2]] as [label, [gap, met], k]}
+							{@const t = trend(s.scores.trend, k)}
+							<tr>
+								<th scope="row">{label}</th><td class="n"><b>{signed(gap)}</b></td>
+								<td><svg width={W} height={H} role="img" aria-label="{label}, points from the state average: {s.scores.trend.filter((r) => r[k] != null).map((r) => `${r[0]} ${signed(r[k])}`).join(', ')}"><line x1="0" x2={W} y1={t.zero} y2={t.zero} /><path d={t.d} />{#each t.dots as [x, y, year, v], i}<circle cx={x} cy={y} r={i === t.dots.length - 1 ? 2.6 : 1.5}><title>{year}: {signed(v)}</title></circle>{/each}</svg></td>
+								<td class="n">{met == null ? '—' : `${met}%`}</td>
+							</tr>
+						{/each}
+					</tbody>
+				</table>
+			{:else}<p>No test scores reported.</p>{/if}
 			<h5>The school's own budget, per student</h5>
 			{#if card.closing}
 				<p><b>${int(card.before)}</b> in 2026-27. This school closes.</p>
-				<small>Cuts in {year}</small>
+
 			{:else}
 				<p class="ba"><span><b>${int(card.before)}</b><small>2026-27</small></span><span>→</span><span><b>${int(card.after)}</b><small>{year}</small></span><span><b>{card.cut ? `−${Math.round((100 * card.cut * 1e6) / s.total)}%` : 'No change'}</b><small>{card.cut ? `−$${int(card.before - card.after)}` : ''}</small></span></p>
-				{#if card.parts.length}<small>Cuts in {year}</small>{/if}
 			{/if}
-			{#if card.parts.length}<ul>{#each card.parts as [label, v]}<li><span>{label}</span><span>{dollars(v)}</span></li>{/each}</ul>{/if}
+			{#if s.central}<p class="central"><b>+ ${int(centralOf(s))}</b> per student in central costs <small>(our 2024-25 estimate; LAUSD reports a nearly flat ${int(s.reported[1])})</small></p>{/if}
+			{#if card.parts.length}<h5>Cuts in {year}</h5><ul>{#each card.parts as [label, v]}<li><span>{label}</span><span>{dollars(v)}</span></li>{/each}</ul>{/if}
 			<table class="money">
 				<thead><tr><th>What's in it, 2026-27</th><th class="n">Total</th><th class="n">Per student</th></tr></thead>
 				<tbody>
@@ -174,14 +203,13 @@
 						<thead><tr><th>Central costs, our estimate</th><th class="n">Per student</th></tr></thead>
 						<tbody>
 							{#each CENTRAL as [k, label]}<tr><th scope="row">{label}</th><td class="n">${int(s.central[k])}</td></tr>{/each}
-							<tr class="sum"><th scope="row">Estimated central costs</th><td class="n">${int(Object.values(s.central).reduce((t, v) => t + v, 0))}</td></tr>
+							<tr class="sum"><th scope="row">Estimated central costs</th><td class="n">${int(centralOf(s))}</td></tr>
 						</tbody>
 					</table>
 				{/if}
 			{/if}
-			<small>{held === s.id && !near ? 'Click another spot to change schools.' : 'Click to keep this school open.'}</small>
 		{:else}
-			<p>Point at the map, or tap it, to see the nearest school: its students, its budget per student before and after, what that money is for, and its test scores.</p>
+			<p>Point at the map to see the nearest school, and click or tap to pin it. You'll see its students, its budget per student before and after, what that money is for, and its test scores.</p>
 		{/if}
 	</aside>
 </div>
@@ -234,6 +262,16 @@
 	.money .sum > * { font-weight: 700; border-bottom: 0; border-top: 1px solid #b9b2a5; }
 	details { font-size: 0.88rem; margin-bottom: 1rem; }
 	summary { cursor: pointer; font-weight: 600; }
+	.top { display: flex; justify-content: space-between; align-items: flex-start; gap: 0.6rem; position: sticky; top: -0.7rem; background: #fff; padding: 0.7rem 0 0.3rem; margin-top: -0.7rem; z-index: 1; }
+	.top > small { white-space: nowrap; padding-top: 0.15rem; }
+	button { font: inherit; font-size: 0.78rem; white-space: nowrap; border: 1px solid #b9b2a5; border-radius: 6px; background: #fff; padding: 0.15rem 0.55rem; cursor: pointer; }
+	.tests { margin: 0.4rem 0 0; }
+	.tests th, .tests td { vertical-align: middle; }
+	svg { display: block; overflow: visible; }
+	svg line { stroke: #b9b2a5; stroke-width: 1; }
+	svg path { fill: none; stroke: #2a78d6; stroke-width: 1.75; stroke-linejoin: round; }
+	svg circle { fill: #2a78d6; }
+	.central b { color: #211d18; }
 	.ba { display: flex; gap: 0.6rem; align-items: baseline; }
 	.ba b { font-size: 1.05rem; color: #211d18; }
 	.ba small { display: block; }
