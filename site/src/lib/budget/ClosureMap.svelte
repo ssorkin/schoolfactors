@@ -2,8 +2,8 @@
 	import { onMount } from 'svelte';
 	import 'leaflet/dist/leaflet.css';
 	import { int, LEVELS } from './format.js';
-	/** Click a school to add or remove a closure. Lines run to the receiving school. */
-	let { schools, shown, rows, after, ontoggle, focus = null } = $props();
+	/** One point per site. Click to add or remove a closure. Lines run to the receiving site. */
+	let { sites, shown, rows, after, ontoggle, focus = null } = $props();
 	let el, L, map, layer;
 	let ready = $state(false);
 	onMount(() => {
@@ -23,24 +23,26 @@
 	function draw() {
 		if (!layer) return;
 		layer.clearLayers();
-		const byId = new Map(schools.map((s) => [s.id, s]));
+		const byId = new Map(sites.flatMap((c) => c.members.map((s) => [s.id, c])));
 		const closing = new Map(rows.map((r) => [r.id, r]));
 		for (const r of rows) for (const [id] of r.to) L.polyline([byId.get(r.id).ll, byId.get(id).ll], { color: '#211d18', weight: 1.5, interactive: false }).addTo(layer);
 		const z = Math.max(0, map.getZoom() - 10);
-		const order = (s) => (closing.has(s.id) ? 2 : after.has(s.id) ? 1 : 0);
-		const visible = new Set(shown.map((s) => s.id));
-		for (const s of schools.filter((s) => visible.has(s.id) || order(s)).sort((a, b) => order(a) - order(b))) {
+		const order = (s) => (s.members.some((m) => closing.has(m.id)) ? 2 : s.members.some((m) => after.has(m.id)) ? 1 : 0);
+		const visible = new Set(shown.map((s) => s.key));
+		for (const s of sites.filter((s) => visible.has(s.key) || order(s)).sort((a, b) => order(a) - order(b))) {
 			const k = order(s);
-			const full = s.cap ? Math.round((100 * (after.get(s.id)?.students ?? s.enr28)) / s.cap[1]) : null;
+			const full = s.seats ? Math.round((100 * s.members.reduce((t, m) => t + (after.get(m.id)?.students ?? m.enr28), 0)) / s.seats) : null;
 			const mk = L.circleMarker(s.ll, { radius: (k ? 6 : 4) + z * 1.2, color: '#fff', weight: 1.5, fillOpacity: 0.95, fillColor: ['#a39c90', '#2a78d6', '#b0552f'][k] });
 			const tip = document.createElement('div');
 			const b = document.createElement('b');
 			b.textContent = s.name;
-			tip.append(b, document.createElement('br'), `${LEVELS[s.level]} · ${int(s.enr28)} students · ${full == null ? 'capacity unknown' : `${full}% full${k === 1 ? ' after closures' : ''}`}`, document.createElement('br'), k === 2 ? 'Closing. Click to keep open.' : k === 1 ? 'Receiving students' : 'Click to close');
-			mk.bindTooltip(tip).on('click', () => ontoggle(s.id)).addTo(layer);
+			tip.append(b, document.createElement('br'));
+			if (s.members.length > 1) for (const m of s.members) tip.append(`${m.name} (${int(m.enr28)})`, document.createElement('br'));
+			tip.append(`${[...new Set(s.members.map((m) => LEVELS[m.level]))].join(', ')} · ${int(s.enr28)} students · ${full == null ? 'capacity unknown' : `${full}% full${k === 1 ? ' after closures' : ''}`}`, document.createElement('br'), k === 2 ? 'Closing. Click to keep open.' : k === 1 ? 'Receiving students' : 'Click to close');
+			mk.bindTooltip(tip).on('click', () => ontoggle(s.members[0].id)).addTo(layer);
 		}
 	}
-	$effect(() => { schools; shown; rows; after; if (ready) draw(); });
+	$effect(() => { sites; shown; rows; after; if (ready) draw(); });
 	$effect(() => { if (ready && focus) map.setView(focus, 14); });
 </script>
 

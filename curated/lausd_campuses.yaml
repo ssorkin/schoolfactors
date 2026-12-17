@@ -1,0 +1,159 @@
+# Schools that share one site, so the budget game closes them together.
+#
+# A site is one street address in LAUSD's location file and the state directory. Two schools
+# at different addresses belong here only if a source says they are one campus. The export
+# stops if two schools share an address and are not listed together.
+# Looked at and left out: Charles Drew Middle and University Pathways Public Service Academy;
+# Daniel Pearl and Lake Balboa; Contreras and Gratts. Each pair is close by, with separate
+# addresses, and no source we found calls it one campus.
+
+- name: Audubon Middle campus
+  address: 4120 11th Ave
+  schools:
+    - "19647336061394" # Audubon Middle
+    - "19647330141630" # Iovine and Young Center
+  source: https://services3.arcgis.com/9QBcCnjxM5EBVdGe/ArcGIS/rest/services/LOCX_file_2023_2024/FeatureServer/0
+
+- name: Belmont High campus
+  address: 1575 W 2nd St
+  schools:
+    - "19647331930924" # Belmont Senior High
+    - "19647330119701" # Sal Castro Middle
+  source: https://services3.arcgis.com/9QBcCnjxM5EBVdGe/ArcGIS/rest/services/LOCX_file_2023_2024/FeatureServer/0
+
+- name: Carson High campus
+  address: 22328 S Main St
+  schools:
+    - "19647330126615" # Academies of Education and Empowerment at Carson H
+    - "19647330126623" # Academy of Medical Arts at Carson High
+    - "19647331931526" # Carson Senior High
+  source: https://services3.arcgis.com/9QBcCnjxM5EBVdGe/ArcGIS/rest/services/LOCX_file_2023_2024/FeatureServer/0
+
+- name: Cesar Chavez Learning Academies
+  address: 1001 Arroyo Ave
+  schools:
+    - "19647330124396" # Cesar E. Chavez Learning Academies-Academy of Scie
+    - "19647330124370" # Cesar E. Chavez Learning Academies-Arts/Theatre/En
+    - "19647330124388" # Cesar E. Chavez Learning Academies-Social Justice
+    - "19647330124404" # Cesar E. Chavez Learning Academies-Technology Prep
+  source: https://services3.arcgis.com/9QBcCnjxM5EBVdGe/ArcGIS/rest/services/LOCX_file_2023_2024/FeatureServer/0
+
+- name: Contreras Learning Center
+  address: 322 Lucas Ave
+  schools:
+    - "19647330117721" # Contreras Learning Center-Academic Leadership Comm
+    - "19647330112870" # Contreras Learning Center-Los Angeles School of Gl
+    - "19647330127795" # Contreras Learning Center-School of Social Justice
+    - "19647330112029" # School of Business and Tourism at Contreras Learni
+  source: https://services3.arcgis.com/9QBcCnjxM5EBVdGe/ArcGIS/rest/services/LOCX_file_2023_2024/FeatureServer/0
+
+- name: Diego Rivera Learning Complex
+  address: 6100 S Central Ave
+  schools:
+    - "19647330124495" # Communication and Technology at Diego Rivera Learn
+    - "19647330124503" # Diego Rivera Learning Complex Green Design STEAM A
+    - "19647330124511" # Performing Arts Community at Diego Rivera Learning
+    - "19647330124487" # Public Service Community at Diego Rivera Learning
+  source: https://services3.arcgis.com/9QBcCnjxM5EBVdGe/ArcGIS/rest/services/LOCX_file_2023_2024/FeatureServer/0
+
+- name: East Valley High campus
+  address: 5525 Vineland Ave
+  schools:
+    - "19647330112037" # East Valley Senior High
+    - "19647330133736" # Science Academy STEM Magnet
+  source: https://services3.arcgis.com/9QBcCnjxM5EBVdGe/ArcGIS/rest/services/LOCX_file_2023_2024/FeatureServer/0
+
+- name: Esteban Torres High campus
+  address: 4211 Dozier St
+  schools:
+    - "19647330122374" # East Los Angeles Renaissance Academy at Esteban E.
+    - "19647330122382" # Engineering and Technology Academy at Esteban E. T
+    - "19647330122341" # Esteban Torres East LA Performing Arts Magnet
+    - "19647330122358" # Humanitas Academy of Art and Technology at Esteban
+    - "19647330122366" # Social Justice Leadership Academy Magnet at Esteba
+  source: https://services3.arcgis.com/9QBcCnjxM5EBVdGe/ArcGIS/rest/services/LOCX_file_2023_2024/FeatureServer/0
+
+- name: Helen Bernstein High campus
+  address: 1309 N Wilton Pl
+  schools:
+    - "19647330117069" # Helen Bernstein High
+    - "19647330125989" # STEM Academy at Bernstein High
+  source: https://services3.arcgis.com/9QBcCnjxM5EBVdGe/ArcGIS/rest/services/LOCX_file_2023_2024/FeatureServer/0
+
+- name: Jefferson High campus
+  address: 1319 E 41st St
+  schools:
+    - "19647330129585" # Nava College Preparatory Academy
+    - "19647331934371" # Thomas Jefferson Senior High
+  source: https://services3.arcgis.com/9QBcCnjxM5EBVdGe/ArcGIS/rest/services/LOCX_file_2023_2024/FeatureServer/0
+
+- name: Legacy High campus
+  address: 5225 Tweedy Blvd
+  schools:
+    - "19647330107011" # International Studies Learning Center at Legacy Hi
+    - "19647330126540" # Science, Technology, Engineering, Arts and Mathema
+    - "19647330126557" # Visual and Performing Arts at Legacy High School C
+  source: https://services3.arcgis.com/9QBcCnjxM5EBVdGe/ArcGIS/rest/services/LOCX_file_2023_2024/FeatureServer/0
+
+- name: Linda Marquez High campus
+  address: 6361 Cottage St
+  schools:
+    - "19647330126516" # Linda Esperanza Marquez High A Huntington Park Ins
+    - "19647330126524" # Linda Esperanza Marquez High B LIBRA Academy
+    - "19647330126532" # Linda Esperanza Marquez High C School of Social Ju
+  source: https://services3.arcgis.com/9QBcCnjxM5EBVdGe/ArcGIS/rest/services/LOCX_file_2023_2024/FeatureServer/0
+
+- name: Narbonne High campus
+  address: 24300 S Western Ave
+  schools:
+    - "19647330127787" # Humanities and Arts (HARTS) Academy of Los Angeles
+    - "19647331936160" # Nathaniel Narbonne Senior High
+  source: https://services3.arcgis.com/9QBcCnjxM5EBVdGe/ArcGIS/rest/services/LOCX_file_2023_2024/FeatureServer/0
+
+- name: Orchard Academies
+  address: 6411 Orchard Ave
+  schools:
+    - "19647330122390" # Orchard Academies 2B
+    - "19647330122408" # Orchard Academies 2C
+  source: https://services3.arcgis.com/9QBcCnjxM5EBVdGe/ArcGIS/rest/services/LOCX_file_2023_2024/FeatureServer/0
+
+- name: RFK Community Schools
+  address: 701 S Catalina St, 700 S Mariposa Ave and 3201 W 8th St
+  schools:
+    - "19647330121103" # Ambassador School-Global Education
+    - "19647330121095" # Ambassador-Global Leadership
+    - "19647330117747" # Los Angeles High School of the Arts
+    - "19647330119685" # New Open World Academy K-12
+    - "19647330117762" # School for the Visual Arts and Humanities
+    - "19647330119693" # UCLA Community K-12
+  note: Six schools on the former Ambassador Hotel site, with three street addresses.
+  source: https://en.wikipedia.org/wiki/Robert_F._Kennedy_Community_Schools
+
+- name: Roosevelt High campus
+  address: 2530 E 4th St
+  schools:
+    - "19647330122333" # Math, Science, & Technology Magnet Academy at Roos
+    - "19647331937424" # Theodore Roosevelt Senior High
+  source: https://services3.arcgis.com/9QBcCnjxM5EBVdGe/ArcGIS/rest/services/LOCX_file_2023_2024/FeatureServer/0
+
+- name: Roybal Learning Center
+  address: 1200 W Colton St
+  schools:
+    - "19647331932888" # Downtown Business High
+    - "19647330117051" # Edward R. Roybal Learning Center
+  note: Downtown Business Magnets moved here in 2022. LAUSD's older map points still show Temple Street.
+  source: https://services3.arcgis.com/9QBcCnjxM5EBVdGe/ArcGIS/rest/services/LOCX_file_2023_2024/FeatureServer/0
+
+- name: Sylmar High campus
+  address: 13050 Borden Ave
+  schools:
+    - "19647330130997" # Sylmar Biotech Health and Engineering Magnet
+    - "19647331938554" # Sylmar Charter High
+  source: https://services3.arcgis.com/9QBcCnjxM5EBVdGe/ArcGIS/rest/services/LOCX_file_2023_2024/FeatureServer/0
+
+- name: Walnut Park Middle campus
+  address: 7500 Marbrisa Ave
+  schools:
+    - "19647330126458" # Walnut Park Middle A School of Social Justice and
+    - "19647330126466" # Walnut Park Middle B Science, Technology, Engineer
+  source: https://services3.arcgis.com/9QBcCnjxM5EBVdGe/ArcGIS/rest/services/LOCX_file_2023_2024/FeatureServer/0

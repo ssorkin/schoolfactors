@@ -2,11 +2,12 @@
 
 budget.json          curated First Interim figures plus constants derived from the per-school
                      budget files (position pools, average and entry-level cost per position)
-budget_schools.json  one row per campus: positions by job on unrestricted funds, forecast
+budget_schools.json  one row per school: positions by job on unrestricted funds, forecast
                      enrollment, capacity, location, student makeup, 2027-28 SENI
 
-A campus is an ECAST "home school": magnet and dual-language centers are folded into the
-school whose site they share, since a site closes as a whole.
+A school is an ECAST "home school": magnet and dual-language centers are folded into the
+school whose site they share. Separate schools on one site carry the same `campus`, and the
+game closes them together.
 """
 
 from __future__ import annotations
@@ -17,6 +18,7 @@ import duckdb
 import polars as pl
 import yaml
 
+from schoolfactors.analysis.campuses import add_campuses
 from schoolfactors.analysis.central_costs import allocate, part_sizes
 from schoolfactors.analysis.coordinates import corrected_points
 from schoolfactors.analysis.lausd_export import SITE_DATA, _capacity, _index_rows, _write
@@ -760,6 +762,7 @@ def export_lausd_budget() -> None:
     try:
         schools = campuses(con)
         central = add_central_estimate(con, schools)
+        add_campuses(con, schools)
     finally:
         con.close()
     norms: dict[str, list] = {}
@@ -781,4 +784,4 @@ def export_lausd_budget() -> None:
     _write("budget_schools.json", schools)
     missing = [s["name"] for s in schools if not (s["cds"] and s["ll"])]
     nocap = sum(1 for s in schools if not s["cap"])
-    print(f"  {len(schools)} campuses; no location for {missing}; {nocap} without capacity data")
+    print(f"  {len(schools)} schools; no location for {missing}; {nocap} without capacity data")

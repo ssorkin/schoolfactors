@@ -129,7 +129,7 @@ test('a closure into a closing school is flagged and not counted', () => {
 test('sharing a campus saves less than closing the school', () => {
 	const s0 = plain[0];
 	const to = [[B.receivers(s0, schools)[0].id, 1]];
-	const f = (mode) => B.breakEven(data, schools, fresh(), { id: s0.id, year: 2028, mode, to }).annual;
+	const f = (mode) => B.breakEven(data, schools, fresh(), [{ id: s0.id, year: 2028, mode, to }]).annual;
 	assert.ok(f('share') > 0 && f('share') < f('close'));
 });
 
@@ -440,4 +440,37 @@ test('extra cuts take overtime, supplies and contracts before jobs, up to the li
 	const non = two.cuts.list.filter((c) => c.job === 'nonstaff').reduce((a, c) => a + c.saved, 0);
 	near(non, cap, 0.01);
 	near(two.cuts.d[1], 120, 0.5);
+});
+
+const bernstein = () => B.sitesOf(schools).find((g) => g.name === 'Helen Bernstein High campus');
+test('schools on one campus close together, and none of them receives the others', () => {
+	const g = bernstein();
+	assert.equal(g.members.length, 2);
+	assert.equal(g.seats, g.members[0].cap[1] + g.members[1].cap[1]);
+	const ids = new Set(g.members.map((s) => s.id));
+	const list = B.closeSite(g, schools, 2028);
+	assert.equal(list.length, 2);
+	assert.ok(list.every((c) => c.to.length && !ids.has(c.to[0][0])));
+	for (const s of schools.filter((x) => x.campus)) for (const r of B.receivers(s, schools)) assert.notEqual(schools.find((x) => x.id === r.id).campus, s.campus);
+});
+test('a shared building saves nothing until its last school leaves', () => {
+	const [a, b] = B.closeSite(bernstein(), schools, 2028);
+	const c = (closures) => go((s) => { s.closures = closures; s.sites.lease = 1; s.sites.leave = 0; }).closures;
+	const one = c([a]);
+	assert.deepEqual([one.site, one.lease], [[0, 0, 0], [0, 0, 0]]);
+	assert.ok(!one.fte[2].custodians);
+	const later = c([a, { ...b, year: 2029 }]);
+	assert.equal(later.site[0], 0);
+	assert.ok(later.site[1] > 0 && later.fte[1].custodians > 0);
+	near(later.lease[1], 1, 1e-9, 'one lease for the site');
+	const both = c([a, b]);
+	assert.ok(both.staff[2] + both.site[2] > one.staff[2] + c([b]).staff[2]);
+});
+test('the closure rule takes whole campuses', () => {
+	const list = B.closuresByRule(schools, { level: 'h', region: 'all', maxFull: 100, maxStudents: 3000, maxMiles: 10, skipHighNeed: false, charters: true, limit: 60, year: 2028 });
+	const ids = new Set(list.map((c) => c.id));
+	const shared = B.sitesOf(schools).filter((g) => g.members.length > 1 && g.members.some((s) => ids.has(s.id)));
+	assert.ok(shared.length > 0);
+	for (const g of shared) assert.ok(g.members.every((s) => ids.has(s.id)), g.name);
+	assert.ok(list.every((c) => !ids.has(c.to[0][0])));
 });
