@@ -91,7 +91,8 @@
   }
   nav {
     display: flex;
-    gap: 1.2rem;
+    flex-wrap: wrap;
+    gap: 0.2rem 1.2rem;
   }
   nav a {
     text-decoration: none;

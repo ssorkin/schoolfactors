@@ -12,13 +12,16 @@
 	import Layoffs from '$lib/budget/Layoffs.svelte';
 	import TurnPanel from '$lib/budget/TurnPanel.svelte';
 	import Closures from '$lib/budget/Closures.svelte';
+	import CutsMap from '$lib/budget/CutsMap.svelte';
 
 	let { data: page } = $props();
 	const data = $state.snapshot(page.budget); // fixed for the page's life
 	const { YEARS, FY } = B;
 
-	let game = $state(B.newState());
-	let play = $state(null); // turn mode: {turn, log, cushion}
+	const firstTurn = (start) => ({ ...B.newState(start), notices: [null, null, null] });
+	let game = $state(firstTurn('district'));
+	// Turn mode: the turn on screen, the furthest one reached, and extra notices in percent.
+	let play = $state({ turn: 0, max: 0, cushion: 10 });
 	let tab = $state('plan');
 	let schools = $state.raw([]);
 	let failed = $state(false);
@@ -26,12 +29,14 @@
 	let saved = $state([]);
 	let copied = $state('');
 
-	const TABS = [['plan', 'District plan'], ['layoffs', 'Layoffs'], ['pay', 'Pay and furloughs'], ['closures', 'School closures'], ['revenue', 'Revenue'], ['check', 'Forecast check'], ['compare', 'Compare']];
+	const TABS = [['plan', 'District plan'], ['layoffs', 'Layoffs'], ['pay', 'Pay and furloughs'], ['closures', 'School closures'], ['where', 'Where cuts land'], ['revenue', 'Revenue'], ['check', 'Forecast check'], ['compare', 'Compare']];
 
 	// A layoff year needs March notices, unless low funding growth opens the August window.
 	let effective = $derived.by(() => {
 		const s = $state.snapshot(game);
-		if (s.notices) s.notices = s.notices.map((n, y) => (B.augustWindow(data, s, y) ? null : n));
+		// While you plan a winter, its notices are still a draft.
+		const draft = play && play.turn % 2 === 0 ? play.turn / 2 : -1;
+		if (s.notices) s.notices = s.notices.map((n, y) => (y === draft || B.augustWindow(data, s, y) ? null : n));
 		return s;
 	});
 	let result = $derived(B.run(data, schools, effective));
@@ -39,33 +44,51 @@
 	let done = $derived(play && play.turn >= 6);
 	let open = $derived(done ? [] : [0, 1, 2].filter((y) => y >= y0));
 	let rows = $derived(checks(data));
+	let tabs = $derived(play ? TABS.filter(([k]) => k !== 'closures' && k !== 'where') : TABS); // those are steps in each turn
+	$effect(() => { if (!tabs.some(([k]) => k === tab)) tab = 'plan'; });
+	let pinned = $state(0);
+	let whereYear = $state(0);
+	let tall = $state(1000), wide = $state(1200);
+	let tight = $derived(tall < 860 || wide < 760);
 	let fresh = $derived(B.newState(game.start));
 
 	const PHASES = ['Winter 2027', 'Spring 2027', 'Winter 2028', 'Spring 2028', 'Winter 2029', 'Spring 2029'];
 
 	function begin(start, turns) {
-		game = B.newState(start);
-		if (turns) { game.notices = [null, null, null]; play = { turn: 0, log: [], cushion: 10 }; } else play = null;
+		game = turns ? firstTurn(start) : B.newState(start);
+		play = turns ? { turn: 0, max: 0, cushion: 10 } : null;
 		tab = 'plan';
 	}
-	function setMode(turns) { begin(game.start, turns); }
-	let needed = $derived(play && !done && play.turn % 2 === 0 ? B.noticesFor(data, schools, $state.snapshot(game), y0, play.cushion) : {});
-	let vote = $derived(play && !done ? B.planLayoffs(data, $state.snapshot(game), y0) : null);
-	let notices = $derived(Object.values(needed).reduce((a, b) => a + b, 0));
-	function advance(send) {
-		const t = play.turn;
-		if (t % 2 === 0) {
-			const plan = game.rif[y0] ? Math.ceil(vote.positions - 1e-6) : 0;
-			const n = (send ? notices : 0) + plan;
-			play.log.push(`${PHASES[t]}: ${n >= 0.5 ? `${plan ? 'about ' : ''}${int(n)} layoff notices sent` : 'no layoff notices sent'}${vote.amount && !game.rif[y0] ? `. The board rejected ${money(vote.amount)} of the plan's cuts` : ''}.`);
-			game.notices[y0] = { ...(send ? $state.snapshot(needed) : {}), plan };
-		} else {
-			const ok = result.pass.slice(y0 + 1, y0 + 4).every(Boolean);
-			play.log.push(`${PHASES[t]}: adopted ${FY[YEARS[y0]]} with ${money(result.unassigned[y0 + 1])} left at year-end. ${ok ? 'It meets the reserve test through 2029-30.' : 'It does not meet the reserve test through 2029-30.'}`);
-		}
-		play.turn = t + 1;
-		tick().then(() => document.querySelector('.turn')?.scrollIntoView({ block: 'nearest' }));
+	// Switching modes keeps the plan. Turns start from notices that cover what's planned.
+	function setMode(turns) {
+		if (turns === !!play) return;
+		game.notices = turns ? [null, null, null] : null;
+		play = turns ? { turn: 0, max: 0, cushion: 10 } : null;
+		tab = 'plan';
 	}
+	let needed = $derived(play && !done && play.turn % 2 === 0 ? B.noticesFor(data, schools, $state.snapshot(game), y0, play.cushion) : {});
+	const planNotices = (s, y) => (s.rif[y] ? Math.ceil(B.planLayoffs(data, s, y).positions - 1e-6) : 0);
+	const add = (o) => Object.values(o ?? {}).reduce((a, b) => a + b, 0);
+	let notices = $derived(play && !done ? add(needed) + planNotices(game, y0) : 0);
+	/** Move to any turn already reached, or the next one. Leaving a winter sends its notices. */
+	function visit(t) {
+		if (t === play.turn) return;
+		const s = $state.snapshot(game);
+		if (!done && play.turn % 2 === 0 && (t > play.turn || s.notices[y0])) s.notices[y0] = { ...$state.snapshot(needed), plan: 0 };
+		s.notices.forEach((n, y) => { if (n && (s.rif[y] || y === y0)) n.plan = planNotices(s, y) || (y === y0 && play.turn % 2 ? n.plan : 0); });
+		game.notices = s.notices;
+		play.turn = t;
+		play.max = Math.max(play.max, t);
+		tick().then(() => document.querySelector('.turn')?.scrollIntoView({ block: 'start' }));
+	}
+	// What each turn already reached ended with, always from the plan as it stands now.
+	let history = $derived(play ? PHASES.map((_, t) => {
+		const y = Math.floor(t / 2);
+		if (t > play.max || (t === play.max && !done)) return '';
+		if (t % 2) return `${money(result.unassigned[y + 1])} left`;
+		const n = t === play.turn ? notices : add(game.notices[y]);
+		return n ? `${int(n)} notices` : 'no notices';
+	}) : []);
 
 	async function go(k) {
 		tab = k;
@@ -121,18 +144,22 @@
 		const s = h.get('s') && B.decode(h.get('s'));
 		if (s) game = s;
 		if (TABS.some(([k]) => k === h.get('tab'))) tab = h.get('tab');
-		const t = +h.get('turn');
-		play = h.has('turn') && Number.isInteger(t) && t >= 0 && t <= 6 ? { turn: t, log: [], cushion: 10 } : null;
-		if (play && !game.notices) game.notices = [null, null, null];
+		// A link with a plan but no turn opens the sandbox. A bare link starts at turn 1.
+		if (h.has('turn')) {
+			const ok = (v) => Math.min(6, Math.max(0, Math.trunc(+v) || 0));
+			const t = ok(h.get('turn'));
+			play = { turn: t, max: Math.max(t, ok(h.get('max'))), cushion: 10 };
+			game.notices ??= [null, null, null];
+		} else if (s) play = null;
 	}
-	let hash = $derived(`#tab=${tab}&s=${B.encode($state.snapshot(game))}${play ? `&turn=${play.turn}` : ''}`);
+	let hash = $derived(`#tab=${tab}&s=${B.encode($state.snapshot(game))}${play ? `&turn=${play.turn}&max=${play.max}` : ''}`);
 	let timer;
 	$effect(() => {
 		const next = hash;
 		if (!mounted) return;
 		clearTimeout(timer);
 		timer = setTimeout(() => {
-			const untouched = !play && tab === 'plan' && next === `#tab=plan&s=${B.encode(B.newState())}`;
+			const untouched = next === `#tab=plan&s=${B.encode(firstTurn('district'))}&turn=0&max=0`;
 			try { replaceState(location.pathname + (untouched ? '' : next), {}); } catch { /* browsers limit history writes */ }
 		}, 400);
 		return () => clearTimeout(timer);
@@ -150,7 +177,7 @@
 	});
 </script>
 
-<svelte:window onhashchange={readHash} />
+<svelte:window onhashchange={readHash} bind:innerHeight={tall} bind:innerWidth={wide} />
 <svelte:head>
 	<title>LAUSD budget game — SchoolFactors</title>
 	<meta name="description" content="Balance LAUSD's budget through 2029-30: layoffs, furloughs, school closures and new revenue, using the district's own figures." />
@@ -162,47 +189,54 @@
 </p>
 
 <div class="start">
-	<div role="group" aria-label="Mode"><button class:on={!play} onclick={() => setMode(false)}>Sandbox</button><button class:on={!!play} onclick={() => setMode(true)}>Turn by turn</button></div>
+	<div role="group" aria-label="Mode"><button class:on={!!play} onclick={() => setMode(true)}>Turn by turn</button><button class:on={!play} onclick={() => setMode(false)}>Sandbox</button></div>
 	<div role="group" aria-label="Starting point"><button class:on={game.start === 'district'} onclick={() => begin('district', !!play)}>Start from the district's plan</button><button class:on={game.start === 'none'} onclick={() => begin('none', !!play)}>Start with no plan</button></div>
 	<button class="plain" onclick={share}>{copied || 'Copy link'}</button>
 	<a href="/lausd/budget/method">Sources and method</a>
 </div>
 
-<section class="score" aria-label="Results">
+<section class="score" aria-label="Results" bind:clientHeight={pinned}>
 	<div class="verdict" class:bad={!result.pass.every(Boolean)}>
 		<span class="big" aria-live="polite">{result.pass.every(Boolean) ? '✓' : '✕'} {verdict}</span>
 		<span>Today's rating: <b>{result.cert}</b>. {#if result.certNext !== result.cert}For the 2027-28 budget: <b>{result.certNext}</b>.{/if}</span>
 	</div>
-	<BalanceChart official={result.official} yours={result.unassigned} pass={result.pass} />
+	<BalanceChart official={result.official} yours={result.unassigned} pass={result.pass} height={tight ? 128 : 190} />
 	<dl>
 		<div><dt>Balance change in 2029-30</dt><dd>{money(result.annual2030, true)}</dd></div>
 		<div><dt>Positions cut, estimated</dt><dd>{int(fteCut)}</dd></div>
 		<div><dt>Schools closed</dt><dd>{int(result.closures.rows.length)}</dd></div>
 		<div><dt>One-time money, net</dt><dd>{money(result.oneTime)}</dd></div>
 	</dl>
-	{#if result.pass.every(Boolean) && result.annual2030 < -100}<p class="flag">You pass, but you still spend {money(-result.annual2030)} more than you take in during 2029-30. The gap returns after that.</p>{/if}
 </section>
+{#if result.pass.every(Boolean) && result.annual2030 < -100}<p class="flag">You pass, but you still spend {money(-result.annual2030)} more than you take in during 2029-30. The gap returns after that.</p>{/if}
 
 {#if play}
-	<section class="turn">
+	<section class="turn" style="scroll-margin-top:{pinned + 8}px">
+		<nav aria-label="Turns">
+			{#each [...PHASES, 'Final report'] as p, t}
+				<button type="button" class:on={play.turn === t} aria-current={play.turn === t ? 'step' : undefined} disabled={t > play.max} onclick={() => visit(t)}><b>{p}</b><small>{history[t] ?? ''}</small></button>
+			{/each}
+		</nav>
 		{#if done}
 			<h3>Final report</h3>
 			<p>{result.pass.every(Boolean) ? 'The district meets its reserve in every year.' : 'The district misses its reserve.'} You ended 2029-30 with {money(result.unassigned[3])}, against {money(result.official[3])} in the district's projection. You cut about {int(fteCut)} positions{planCut[2] >= 0.5 ? `, including about ${int(planCut[2])} in the plan's own cuts,` : ''} and moved {int(result.closures.moved[2])} students.</p>
+			<p>Pick any turn above to go back and change it. Later decisions stay in place.</p>
 			<button onclick={() => begin(game.start, true)}>Play again</button>
 		{:else}
-			<TurnPanel {data} {schools} bind:game bind:play {result} {needed} august={B.augustWindow(data, game, y0)}
-				short={result.pass.every(Boolean) ? null : `${verdict}.`} {advance} {go} />
+			<h3>Turn {play.turn + 1} of 6: {PHASES[play.turn]}</h3>
+			<TurnPanel {data} {schools} bind:game bind:play {result} {needed} {notices} august={B.augustWindow(data, game, y0)}
+				short={result.pass.every(Boolean) ? null : `${verdict}.`} forward={() => visit(play.turn + 1)} {go} />
 		{/if}
-		{#if play.log.length}<ol>{#each play.log as l}<li>{l}</li>{/each}</ol>{/if}
 	</section>
+	<h3>Other decisions</h3>
 {/if}
 
-<div class="tabs" role="tablist" aria-label="Decisions">
-	{#each TABS as [k, l]}<button role="tab" id="tab-{k}" aria-selected={tab === k} aria-controls="panel" class:on={tab === k} onclick={() => (tab = k)}>{l}</button>{/each}
+<div class="tabs" role="tablist" aria-label="Decisions" style="scroll-margin-top:{pinned + 8}px">
+	{#each tabs as [k, l]}<button role="tab" id="tab-{k}" aria-selected={tab === k} aria-controls="panel" class:on={tab === k} onclick={() => (tab = k)}>{l}</button>{/each}
 </div>
 
 <div id="panel" role="tabpanel" aria-labelledby="tab-{tab}">
-	{#if failed && ['layoffs', 'closures'].includes(tab)}
+	{#if failed && ['layoffs', 'closures', 'where'].includes(tab)}
 		<p class="flag">The school data didn't load. Reload the page to try again.</p>
 	{:else if tab === 'plan'}
 		{#if noticeOpen.length < open.length}<p class="flag">Cuts marked "Needs layoff notices" are locked for {FY[YEARS[y0]]}, because the March 15 deadline has passed.</p>{/if}
@@ -227,6 +261,9 @@
 		<Lever label="Health premiums paid by employees" auth="bargaining" note="Share of the ${int(data.assumptions.benefit_rates.health_per_fte)} premium per school position. This adds to the plan's $100M line." values={game.pay.health} {open} max={30} fmt={(v) => `${v}%`} set={arr(game.pay, 'health')} />
 	{:else if tab === 'closures'}
 		{#if schools.length}<Closures {data} {schools} bind:game {result} {open} />{:else}<p>Loading schools…</p>{/if}
+	{:else if tab === 'where'}
+		<label class="row">Year <select bind:value={whereYear}>{#each YEARS as y, i}<option value={i}>{FY[y]}</option>{/each}</select></label>
+		{#if schools.length}<CutsMap {schools} cuts={B.cutsBySchool(data, schools, $state.snapshot(game), result, whereYear)} year={FY[YEARS[whereYear]]} />{:else}<p>Loading schools…</p>{/if}
 	{:else if tab === 'revenue'}
 		<p>The district doesn't control most of these. Set them to see what would have to happen.</p>
 		<Lever label="State cost-of-living increase" auth="state" note="Points above or below the district's 3.30% and 3.09%. It publishes no 2029-30 figure, so the game starts from 3.09%. The Legislative Analyst estimates {data.assumptions.lao_cola.value}% for 2027-28." values={game.revenue.cola} {open} min={-4} max={6} step={0.1} fmt={(v) => `${v > 0 ? '+' : ''}${v} pts`} set={arr(game.revenue, 'cola')} />
@@ -313,7 +350,11 @@
 	.score .flag { grid-column: 1 / -1; margin: 0; }
 	.flag { color: #8c3f1f; font-size: 0.9rem; }
 	.turn { background: #fff; border: 1px solid #d7cfc0; border-radius: 10px; padding: 0.4rem 1rem 1rem; margin: 1rem 0; }
-	.turn ol { font-size: 0.87rem; color: #52514e; margin-bottom: 0; }
+	.turn nav { display: grid; grid-template-columns: repeat(7, minmax(6.2rem, 1fr)); gap: 0.25rem; overflow-x: auto; margin: 0.5rem 0 0.8rem; }
+	.turn nav button { background: #fff; color: #52514e; border-color: #d7cfc0; border-radius: 6px; padding: 0.3rem 0.4rem; display: flex; flex-direction: column; text-align: left; font-size: 0.82rem; min-height: 2.9rem; }
+	.turn nav b { font-weight: 600; }
+	.turn nav button.on { background: #f3e6dd; border-color: #b0552f; color: #8c3f1f; }
+	.turn h3 { margin: 0.4rem 0; }
 	.tabs { display: flex; flex-wrap: wrap; gap: 0.2rem; margin: 1.2rem 0 0.8rem; border-bottom: 1px solid #d7cfc0; }
 	.tabs button { background: none; border: 0; border-bottom: 2px solid transparent; border-radius: 0; color: #52514e; font-weight: 550; }
 	.tabs button.on { color: #b0552f; border-bottom-color: #b0552f; }
@@ -330,10 +371,11 @@
 	th, td { padding: 0.35rem 0.9rem 0.35rem 0; border-bottom: 1px solid #f0eadf; text-align: left; font-weight: 500; }
 	th input { width: 8rem; font: inherit; text-align: right; }
 	.n { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+	@media (max-height: 859px) { .score { padding: 0.3rem 0; } dl { grid-template-columns: 1fr 1fr; } .big { font-size: 1.15rem; } }
 	@media (max-width: 760px) {
-		.score { position: static; grid-template-columns: minmax(0, 1fr); }
-		dl { grid-template-columns: 1fr 1fr; }
-		.verdict { position: sticky; top: 0; }
+		.score { grid-template-columns: minmax(0, 1fr); gap: 0.1rem; padding: 0.3rem 0; }
+		.score dl { display: none; }
+		.verdict { gap: 0; font-size: 0.8rem; }
+		.big { font-size: 1.05rem; }
 	}
-	@media (max-height: 760px) { .score { position: static; } }
 </style>

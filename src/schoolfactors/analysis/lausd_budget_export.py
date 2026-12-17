@@ -40,7 +40,10 @@ ENTRY_RATE = {
     "counseling": "Couns, Secondary School",
     "administrators": "ASST PRIN, SEC COUNS SVCS",
     "librarian": "TEACHER LIBRARIAN",
+    "clerical": "Office Technician",
 }
+# SENI, BSAP and HEET are unrestricted money, so their positions count as unrestricted.
+UNRESTRICTED = ("gf_unres", "seni", "bsap_heet")
 REGIONS = ("North", "East", "South", "West")
 
 
@@ -118,8 +121,16 @@ def campuses(con) -> list[dict]:
     now = ecast.filter(pl.col("kind") == "norm_day_2627")
     enr27 = dict(now.group_by("home_school").agg(pl.col("enrollment").sum()).iter_rows())
     region = dict(_table("school_header").select("cost_center", "region").iter_rows())
-    seni = dict(
-        _table("seni").filter(pl.col("year") == 2028).select("cost_center", "allocation").iter_rows()
+
+    def by_home(df: pl.DataFrame, value: str) -> dict[str, int]:
+        key = pl.col("cost_center").replace_strict(home, default=pl.col("cost_center"))
+        return dict(df.group_by(key.alias("home")).agg(pl.col(value).sum()).iter_rows())
+
+    seni27, seni28 = (
+        by_home(_table("seni").filter(pl.col("year") == y), "allocation") for y in (2027, 2028)
+    )
+    bsap27 = by_home(
+        budget.filter((pl.col("fund") == "bsap_heet") & (pl.col("line") == "total")), "budget"
     )
     quintile = dict(
         _table("seni").filter(pl.col("year") == 2028).select("cost_center", "quintile").iter_rows()
@@ -169,7 +180,9 @@ def campuses(con) -> list[dict]:
                 "econ": idx.get("econ"),
                 "race": mix,
                 "quintile": quintile.get(cc),
-                "seni28": seni.get(cc),
+                "seni27": seni27.get(cc, 0),
+                "seni28": seni28.get(cc, 0),
+                "bsap27": round(bsap27.get(cc, 0)),
                 "total": round(total.get(cc, 0)) or None,
                 "staff": staff.get(cc, {}).get("gf_unres", {}),
                 "sped_fte": round(sum(v[0] for v in staff.get(cc, {}).get("sped", {}).values()), 1),
@@ -183,9 +196,12 @@ def pools() -> dict:
     df = _table("school_budget").join(
         _table("school_header").select("cost_center", "region"), on="cost_center"
     )
-    df = df.filter(
-        pl.col("line").is_in(list(JOBS)) & pl.col("fund").is_in(["gf_unres", "sped", "title1"])
-    )
+    df = df.with_columns(
+        pl.when(pl.col("fund").is_in(UNRESTRICTED))
+        .then(pl.lit("gf_unres"))
+        .otherwise(pl.col("fund"))
+        .alias("fund")
+    ).filter(pl.col("line").is_in(list(JOBS)) & pl.col("fund").is_in(["gf_unres", "sped", "title1"]))
     rates = _table("rates").filter(
         (pl.col("budget_line_type") == "1POSITN") & (pl.col("health_ben") > 0)
     )
@@ -194,7 +210,8 @@ def pools() -> dict:
         entry = None
         if job in ENTRY_RATE:
             full = rates.filter(
-                (pl.col("job_title") == ENTRY_RATE[job]) & (pl.col("salary_amt") > 70000)
+                (pl.col("job_title") == ENTRY_RATE[job])
+                & ((pl.col("salary_amt") > 70000) | (pl.col("h_d") == 8))
             )
             entry = full["total_cost"].min()
         rec = {"label": label, "entry_cost": entry, "funds": {}}
@@ -213,37 +230,48 @@ def pools() -> dict:
     return out
 
 
-def plan_positions(cur: dict) -> dict[str, float]:
-    """Estimated positions per $1M for each plan line the district marks as needing layoffs.
+def plan_positions(cur: dict) -> dict[str, dict[str, float]]:
+    """Estimated positions by job per $1M of each plan line that closes positions.
 
     SENI, BSAP and HEET use what schools bought with that money in 2026-27, so the part
     spent on supplies and contracts counts as no positions. Norm positions use the average
-    school position. The charter grant uses the mix of all unrestricted school spending.
+    school position. The charter grant uses the mix of all core school spending.
     Central office and police use the district's own figure (400 positions, $73.5M).
     """
     df = _table("school_budget")
 
-    def per_million(fund: str, jobs_only: bool = False) -> float:
+    def mix(fund: str, jobs_only: bool = False) -> dict[str, float]:
         sub = df.filter(pl.col("fund") == fund)
-        fte = sub.filter(pl.col("line").is_in(list(JOBS)))["fte"].sum()
         spent = pl.col("line").is_in(list(JOBS)) if jobs_only else pl.col("line") == "total"
-        return round(fte / (sub.filter(spent)["budget"].sum() / 1e6), 3)
+        dollars = sub.filter(spent)["budget"].sum() / 1e6
+        fte = dict(sub.group_by("line").agg(pl.col("fte").sum()).iter_rows())
+        return {j: round(fte[j] / dollars, 4) for j in JOBS if fte.get(j)}
 
     c = cur["assumptions"]["central_position"]
     central = round(c["positions"] / c["savings"], 3)
     out = {
-        "seni2": per_million("seni"),
-        "bsap": per_million("bsap_heet"),
-        "heet": per_million("bsap_heet"),
-        "norm": per_million("gf_unres", jobs_only=True),
-        "charter_grant": per_million("gf_unres"),
-        "central_positions": central,
-        "police": central,
+        "seni1": mix("seni"),
+        "seni2": mix("seni"),
+        "bsap": mix("bsap_heet"),
+        "heet": mix("bsap_heet"),
+        "norm": mix("gf_unres", jobs_only=True),
+        "charter_grant": mix("gf_unres"),
+        "central_positions": {"central": central},
+        "police": {"police": central},
     }
-    need = {line["id"] for line in cur["plan"] if line["auth"] == "layoff"}
+    need = {line["id"] for line in cur["plan"] if line["auth"] == "layoff"} | {"seni1"}
     if need != set(out):
         raise ValueError(f"layoff plan lines without a position estimate: {need ^ set(out)}")
     return out
+
+
+def school_funds() -> dict[str, int]:
+    """District totals of the per-school funding the cuts map draws on."""
+    seni = dict(_table("seni").group_by("year").agg(pl.col("allocation").sum()).iter_rows())
+    bsap = _table("school_budget").filter(
+        (pl.col("fund") == "bsap_heet") & (pl.col("line") == "total")
+    )
+    return {"seni27": seni[2027], "seni28": seni[2028], "bsap27": round(bsap["budget"].sum())}
 
 
 def history() -> list[dict]:
@@ -370,6 +398,7 @@ def export_lausd_budget() -> None:
     cur |= {"jobs": pools(), "norms": norms, "teaching": teaching()}
     cur["teacher_steps"] = teacher_steps()
     cur["plan_positions"] = plan_positions(cur)
+    cur["school_funds"] = school_funds()
     cur["history"] = history()
     _write("budget.json", cur)
     _write("budget_schools.json", schools)

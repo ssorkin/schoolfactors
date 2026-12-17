@@ -15,7 +15,12 @@
 		['Positions by job, fund and school', 'One budget page per school. Every page adds up to its printed totals.', 'reported', src('school_budgets')],
 		['Average cost per position', 'Budgeted dollars divided by positions', 'derived', src('school_budgets')],
 		['Cost of laid-off teachers', `Lowest salary steps first. The first step costs ${Math.round(100 * b.teacher_steps.steps[0].ratio)}% of the average teacher, and the cost rises as cuts go deeper. Salary step stands in for seniority, though it also credits some outside experience. Headcounts are from 2024-25, when the schedule had eight education levels. The 2027-28 schedule has six, so levels are matched by position. Pay differs by about 8% across levels at the same step.`, 'derived', src('j90')],
-		['Cost of laid-off administrators, counselors and librarians', 'Lowest step on the 2027-28 rate sheet. Jobs without a clear schedule use the average.', 'derived', src('budget_dev')],
+		['Cost of laid-off administrators, counselors, librarians and office staff', 'Starts at the lowest step on the 2027-28 rate sheet and rises evenly with seniority, so the whole job still adds up to its budget. Jobs without one clear schedule use the average.', 'derived', src('budget_dev')],
+		['Average cost of those who stay', "What is left of a job's payroll, divided by the people left. It rises as the newest go first. The plan's own layoffs are counted before yours.", 'derived', src('j90')],
+		['Staff left', "Positions paid from unrestricted money in 2026-27, including SENI, BSAP and HEET, less the plan's cuts, your layoffs and closures.", 'derived', src('school_budgets')],
+		['Central office cuts', `The district says ${int(A.central_two_year.positions)}+ positions over two years, about ${A.central_two_year.this_year} of them this year. The game reads that as about 600 cut for 2026-27, already in the projection, and 400 for 2027-28. No new ones are listed for 2028-29.`, 'reported', src('slides', 'slides 2 and 18')],
+		['Central office positions left', 'At most: the 2025-26 central budget divided by the average position, less the 600. Some of that budget is not staff, so the true number is lower.', 'derived', src('may', '9')],
+		['Where cuts land', 'SENI uses the amounts published for each school in 2026-27 and 2027-28. Other cuts are spread by the money or positions each school has now. The shading is smoothed over about a mile.', 'derived', src('budget_dev')],
 		['Central office position', `$${int((A.central_position.savings / A.central_position.positions) * 1e6)}, from about 400 positions and $73.5M`, 'derived', src('slides', 'slide 18')],
 		['Positions behind a layoff amount', 'You enter dollars. The game divides by the cost of a position, including benefits, and counts up from the newest employees.', 'derived', src('school_budgets')],
 		["Positions in the plan's own layoffs", `The district publishes a count only for the central office. For SENI, BSAP and HEET, the game uses what schools bought with that money in 2026-27: about ${b.plan_positions.seni2.toFixed(1)} positions per $1M of SENI. Other school lines use the average for schools, and police uses the central office average. Vacant positions are included.`, 'derived', src('school_budgets')],
@@ -69,7 +74,7 @@
 <ul>
 	<li>Effects on learning, safety, approval or strikes. There is no measured basis here for putting a number on them.</li>
 	<li>How families choose. Students go where you send them, and the departure rate is yours to set.</li>
-	<li>Overlap between the plan's layoffs and yours. The plan's would also reach the newest teachers, so your own teacher cuts may save more per person than shown.</li>
+	<li>Which schools lose people in a districtwide layoff. Schools with more new teachers would lose more, and the map doesn't show that.</li>
 	<li>Unemployment costs and severance after layoffs, and any limits on cutting special education spending.</li>
 	<li>Changes to 2026-27. That year's budget is already being spent.</li>
 	<li>Any detail behind the district's 2029-30 figure. It published only the balance and an enrollment forecast.</li>

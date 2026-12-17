@@ -143,6 +143,10 @@ assumptions:
   sped_rate: {values: [1384.22, 1426.99], source: report, page: "14"}
   benefit_rates: {certificated: 22.41, classified: 36.31, health_per_fte: 21752, source: budget_dev, page: Financial Guide No. 1 and report p. 15}
   central_position: {positions: 400, savings: 73.5, source: slides, page: "18"}
+  # "1,000+ Central Office position reductions over two years, including approximately 400
+  # additional reductions this year": the 400 are the 2027-28 cuts (slide 18), so about 600
+  # were made for 2026-27 and are already in the First Interim figures.
+  central_two_year: {positions: 1000, this_year: 400, source: slides, page: "2, 18"}
   central_budget: {value: 345.64, source: may, page: "9"}   # 2025-26 budget
   central_nonlabor_left: {value: 115, source: slides, page: "19"}
   transportation: {value: 248.79, source: may, page: "9"}   # 2025-26 budget
@@ -177,7 +181,7 @@ plan:
   - {id: norm, fsp: 2, label: Norm position cuts, amounts: [0, 25, 25], status: Achieved, recurs: true, kind: choice, auth: layoff}
   - {id: furlough, fsp: 2, label: Furlough days, amounts: [0, 0, 125], status: Not agreed; 2027-28 share removed, recurs: true, kind: choice, auth: bargaining}
   - {id: health, fsp: 2, label: Employee share of health premiums, amounts: [0, 0, 100], status: Not agreed; 2027-28 share removed, recurs: true, kind: choice, auth: bargaining, cap: 200}
-  - {id: police, fsp: 2, label: School police central budget, amounts: [4, 7, 7], status: Achieved, recurs: true, kind: choice, auth: layoff}
+  - {id: police, fsp: 2, label: School police central budget, amounts: [3.5, 7, 7], status: Achieved, recurs: true, kind: choice, auth: layoff}
   - {id: metro, fsp: 2, label: End the MetroGoPass partnership, amounts: [0, 2, 2], status: In progress, recurs: true, kind: choice, auth: board}
   - {id: consolidation, fsp: 2, label: School consolidation, amounts: [0, 0, 30], status: "Two earlier lines ($30M a year) were removed", recurs: true, kind: choice, auth: board}
   - {id: elop, fsp: 2, label: Use restricted after-school (ELOP) money, amounts: [0, 50, 50], status: New, recurs: true, kind: choice, auth: board, cap: 100}

@@ -76,7 +76,7 @@ test('position cuts: seniority lowers savings, pools cap them, Title I does not 
 	const avg = go((s) => { s.seniority = false; s.cuts.push(cut()); });
 	assert.ok(junior.inYear[0] > 0 && junior.inYear[0] < avg.inYear[0]);
 	const huge = go((s) => s.cuts.push(cut({ fte: 1e6 }), cut({ fte: 1e6 })));
-	near(huge.cuts.fte[0].teachers, data.jobs.teachers.funds.gf_unres.fte, 0.1);
+	near(huge.cuts.fte[0].teachers, data.jobs.teachers.funds.gf_unres.fte - B.planCuts(data, B.newState())[0].teachers, 0.1);
 	assert.equal(go((s) => s.cuts.push(cut({ fund: 'title1' }))).inYear[0], 0);
 });
 
@@ -190,15 +190,16 @@ test('teacher layoffs go up the salary steps and end at the average', () => {
 	near(B.layoffRatio(data, 0, total), 1, 0.001);
 	assert.ok(B.layoffRatio(data, 0, 500) < B.layoffRatio(data, 0, 8000));
 	const n = (fte, year) => ({ job: 'teachers', fund: 'gf_unres', scope: { type: 'district' }, fte, year });
-	const one = go((s) => s.cuts.push(n(4000, 2028)));
-	const two = go((s) => s.cuts.push(n(2000, 2028), n(2000, 2029)));
+	const one = go((s) => s.cuts.push(n(4000, 2028)), 'none');
+	const two = go((s) => s.cuts.push(n(2000, 2028), n(2000, 2029)), 'none');
 	near(one.cuts.d?.[2] ?? one.unassigned[3] - one.unassigned[2], two.cuts.d?.[2] ?? two.unassigned[3] - two.unassigned[2], 0.01, 'splitting a cut costs the same');
 });
 
 test('a turn: planned cuts set the notices, and spring layoffs cannot exceed them', () => {
 	const at = ['clerical', 'gf_unres', { type: 'district' }, 2028];
-	const each = B.costPerPosition(data, 'clerical', 'gf_unres', true);
+	const each = B.costPerPosition(data, 'clerical', 'gf_unres', false);
 	const s = B.newState();
+	s.seniority = false;
 	assert.deepEqual(B.noticesFor(data, schools, s, 0, 10), {});
 	s.cuts = B.withCut(s.cuts, ...at, 101 * each);
 	near(B.cutAt(s.cuts, ...at), 101 * each);
@@ -224,7 +225,7 @@ test('a dollar cut saves that amount, and the position count matches cutting tho
 	near(cut({ save: 100 }, (s) => (s.seniority = false)).cuts.list[0].applied, 1e8 / data.jobs.teachers.funds.gf_unres.avg_cost, 0.01);
 	const all = cut({ save: 1e5 }).cuts.list[0];
 	assert.ok(all.capped);
-	near(all.applied, data.jobs.teachers.funds.gf_unres.fte);
+	near(all.applied, data.jobs.teachers.funds.gf_unres.fte - B.planCuts(data, B.newState())[0].teachers);
 });
 
 test('the amount needed from layoffs closes the gap, barely', () => {
@@ -238,18 +239,21 @@ test('the amount needed from layoffs closes the gap, barely', () => {
 test('rejecting the plan layoffs loses only that year\'s new savings', () => {
 	const s = B.newState();
 	const v = B.planLayoffs(data, s, 0);
-	near(v.amount, 547);
+	near(v.amount, 543.5);
+	near(v.lines.filter((l) => ['central_positions', 'police'].includes(l.id)).reduce((t, l) => t + l.positions, 0), 400, 1); // slide 18
 	assert.equal(v.lines.length, 7);
 	near(B.planLayoffs(data, s, 1).amount, 100); // SENI goes from 400 to 500
 	near(B.planLayoffs(data, s, 2).amount, 0);
-	near(go((x) => (x.rif = [false, true, true])).inYear[0], -547);
+	near(go((x) => (x.rif = [false, true, true])).inYear[0], -543.5);
 	near(go((x) => (x.rif = [false, true, true])).inYear[1], 0); // approved a year later
 	near(go((x) => (x.rif = [true, false, true])).inYear[1], -100);
 	near(go((x) => (x.rif = [false, false, true])).inYear[2], 0);
-	near(go((x) => (x.rif = [false, false, false])).inYear[2], -647);
-	near(B.planLayoffs(data, { ...s, rif: [false, true, true] }, 1).amount, 647);
+	near(go((x) => (x.rif = [false, false, false])).inYear[2], -643.5);
+	near(B.planLayoffs(data, { ...s, rif: [false, true, true] }, 1).amount, 643.5);
 	assert.equal(B.planLayoffs(data, B.newState('none'), 0).amount, 0);
-	near(B.planPositions(data, s)[0], v.positions, 1e-6);
+	// the 2025 SENI cut also grows by $101M, without a layoff flag from the district
+	const seni = Object.values(data.plan_positions.seni1).reduce((a, b) => a + b, 0);
+	near(B.planPositions(data, s)[0], v.positions + 101 * seni, 1e-6);
 });
 
 test('LCFF parts add to the report, and COLA skips the part that gets none', () => {
@@ -280,4 +284,39 @@ test('a shared link keeps the notices sent and the board votes', () => {
 	s.notices = [{ teachers: 40, plan: 3884 }, null, null];
 	s.rif = [true, false, true];
 	assert.deepEqual(B.decode(B.encode(s)), s);
+});
+
+test('staff left and their average cost follow the layoffs', () => {
+	const at = (job) => [job, 'gf_unres', { type: 'district' }, 2028];
+	const r = go((s) => (s.cuts = B.withCut(B.withCut([], ...at('teachers'), 200), ...at('clerical'), 20)));
+	for (const job of ['teachers', 'clerical']) {
+		const a = base.cuts.staff[0][job], b = r.cuts.staff[0][job];
+		const cut = r.cuts.list.find((c) => c.job === job).applied;
+		near(a.left - b.left, cut, 1e-6);
+		near(a.left + a.byPlan, a.start, 1e-6);
+		assert.ok(b.avg > a.avg && a.avg > a.was, job);
+	}
+	// Office staff: payroll before equals payroll after plus what was saved
+	const a = base.cuts.staff[0].clerical, b = r.cuts.staff[0].clerical;
+	near(a.left * a.avg - b.left * b.avg, 20, 1e-6);
+	near(B.layoffValue(data, 'clerical', 'gf_unres', 0, a.start), a.start * B.costPerPosition(data, 'clerical', 'gf_unres', false), 1e-6);
+	near(go((s) => (s.seniority = false)).cuts.staff[2].teachers.avg, base.cuts.staff[0].teachers.was, 1e-5); // step ratios are rounded
+});
+
+test('the map places every dollar cut at schools, or says it is off the map', () => {
+	const s = B.newState();
+	s.cuts = [['teachers', { type: 'district' }, 50], ['clerical', { type: 'region', key: 'East' }, 5], ['central', { type: 'district' }, 10]].flatMap(([j, scope, v]) => B.withCut([], j, 'gf_unres', scope, 2028, v));
+	s.closures = B.closuresByRule(schools, { level: 'e', region: 'all', maxFull: 60, maxStudents: 400, maxMiles: 1.5, skipHighNeed: false, charters: false, limit: 3, year: 2028 });
+	const r = B.run(data, schools, s);
+	for (const y of [0, 1]) {
+		const m = B.cutsBySchool(data, schools, s, r, y);
+		const of = Object.fromEntries(m.layers.map((l) => [l.id, l]));
+		near(of.seni.total, [501, 601][y], 1e-6);
+		near(of.own.total, 55, 1e-6);
+		near(of.closures.total, r.closures.staff[y] + r.closures.site[y], 1e-6);
+		near(m.central, 83.5, 1e-6);
+		for (const l of m.layers) near([...l.by.values()].reduce((a, b) => a + b, 0) + l.off, l.total, 1e-6);
+		const east = new Set(schools.filter((x) => x.region === 'East').map((x) => x.id));
+		assert.ok([...of.own.by].filter(([id]) => !east.has(id)).length > 100);
+	}
 });

@@ -2,7 +2,7 @@
 	import ClosureMap from './ClosureMap.svelte';
 	import { YEARS, FY, receivers, closuresByRule, breakEven } from './engine.js';
 	import { int, money, pct, LEVELS } from './format.js';
-	let { data, schools, game = $bindable(), result, open } = $props();
+	let { data, schools, game = $bindable(), result, open, turn = false } = $props();
 	let byId = $derived(new Map(schools.map((s) => [s.id, s])));
 	let level = $state('all');
 	let query = $state('');
@@ -77,7 +77,7 @@
 	<div>
 		<div class="bar">
 			<label>Level <select bind:value={level}><option value="all">All</option>{#each Object.entries(LEVELS) as [k, v]}<option value={k}>{v}</option>{/each}</select></label>
-			<label>Close in <select bind:value={ruleYear}>{#each YEARS as y, i}<option value={i} disabled={!open.includes(i)}>{FY[y]}</option>{/each}</select></label>
+			{#if !turn}<label>Close in <select bind:value={ruleYear}>{#each YEARS as y, i}<option value={i} disabled={!open.includes(i)}>{FY[y]}</option>{/each}</select></label>{/if}
 		</div>
 		<ClosureMap {schools} {shown} {rows} after={result.closures.after} ontoggle={toggle} {focus} />
 	</div>
@@ -136,7 +136,7 @@
 	</tbody></table>
 {/if}
 
-<h3>Your closure settings</h3>
+<details open={!turn}><summary>Your closure settings</summary>
 <p>The district doesn't publish these, so they are yours to set.</p>
 <div class="set">
 	<label>Students who leave the district <span><input type="number" min="0" max="100" bind:value={game.sites.leave} disabled={!open.length} /> %</span></label>
@@ -148,8 +148,9 @@
 	<label>Lease income per closed site <span>$<input type="number" min="0" max="10" step="0.1" bind:value={game.sites.lease} disabled={!open.length} /> M a year</span></label>
 </div>
 <p>Money from selling a site generally has to go to buildings or major maintenance, so the game does not add it to this balance. A Stanford study of 2011 to 2019 closures found spending per student and revenue per student both fell about ${data.assumptions.closure_study.per_pupil}. State closure-review rules (AB 1912) bind districts under state loans or trustees. They don't bind LAUSD now.</p>
+</details>
 
-<h3>All schools</h3>
+<details open={!turn}><summary>All schools</summary>
 <div class="bar">
 	<label>Find <input type="search" bind:value={query} placeholder="School name" /></label>
 	<label>Sort by <select bind:value={sort}>{#each Object.entries(SORT) as [k, [l]]}<option value={k}>{l}</option>{/each}</select></label>
@@ -162,9 +163,11 @@
 	</tr>{/each}</tbody>
 </table></div>
 {#if list.length > many}<button type="button" class="plain" onclick={() => (many += 50)}>Show 50 more of {list.length}</button>{/if}
+</details>
 
 <style>
 	p { max-width: 46rem; font-size: 0.92rem; }
+	summary { cursor: pointer; font-weight: 600; font-size: 1.05rem; margin: 1rem 0 0.4rem; }
 	.totals { display: flex; flex-wrap: wrap; gap: 0.4rem 1.6rem; margin: 0.6rem 0; font-size: 0.9rem; color: #52514e; }
 	.totals b { font-size: 1.15rem; color: #211d18; }
 	.two { display: grid; grid-template-columns: minmax(0, 1fr) 250px; gap: 1rem; }
