@@ -23,6 +23,7 @@ from schoolfactors.analysis.central_costs import allocate, part_sizes
 from schoolfactors.analysis.coordinates import corrected_points
 from schoolfactors.analysis.lausd_export import SITE_DATA, _capacity, _index_rows, _write
 from schoolfactors.analysis.norm_teachers import norm_teachers
+from schoolfactors.analysis.sped_norm import teachers as sped_teachers
 from schoolfactors.paths import DUCKDB_PATH, PARQUET_DIR, REPO_ROOT
 
 CURATED = REPO_ROOT / "curated" / "lausd_budget.yaml"
@@ -162,10 +163,21 @@ def campuses(con) -> list[dict]:
         ).fetchall()
     }
     index, capacity, race = _index_rows(), _capacity(con), _race(con)
+    young = _young_peak(con)
     proj = ecast.filter(pl.col("kind") == "ecast_2728")
     home = dict(zip(proj["cost_center"], proj["home_school"], strict=True))
     enr28 = dict(proj.group_by("home_school").agg(pl.col("enrollment").sum()).iter_rows())
-    grade_cols = ["k", *(f"g{i}" for i in range(1, 13))]
+    proj = proj.with_columns(
+        (pl.col("tk") + pl.col("k")).alias("tk_k"),
+        pl.sum_horizontal("sdc_k_5_6", "sdc_6_8", "sdc_9_12", "pre_k_sp_ed").alias("day"),
+    )
+    extra = {
+        r[0]: [round(v) for v in r[1:]]
+        for r in proj.group_by("home_school").agg(
+            pl.col("day", "st_pre_sch_prog").sum()
+        ).iter_rows()
+    }
+    grade_cols = ["tk_k", *(f"g{i}" for i in range(1, 13))]
     grades = {
         r[0]: [round(v) for v in r[1:]]
         for r in proj.group_by("home_school").agg(pl.col(grade_cols).sum()).iter_rows()
@@ -228,7 +240,8 @@ def campuses(con) -> list[dict]:
         cc = r["cost_center"]
         cds = xwalk.get(cc)
         idx = index.get(cds, {})
-        cap = next((c for c in reversed(capacity.get(cds, [])) if c[1]), None)
+        history = capacity.get(cds, [])
+        cap = next((c for c in reversed(history) if c[1]), None)
         mix = race.get(cds)
         out.append(
             {
@@ -242,7 +255,13 @@ def campuses(con) -> list[dict]:
                 "ll": fixed.get(cds) or idx.get("ll") or sites.get(cds),
                 "enr27": round(enr27.get(cc, 0)) or None,
                 "enr28": round(enr28[cc]),
-                "grades": grades[cc],  # K, 1 … 12; special day classes are not by grade
+                "magnet": "Magnet School" in r["school_type"],
+                "grades": grades[cc],  # TK and K, 1 … 12; special day classes are not by grade
+                "young": max([grades[cc][0], *young.get(cds, {}).values()]),
+                "day": extra[cc][0],  # special day classes, with special education preschool
+                "pre": extra[cc][1],  # state preschool
+                "op": cap[1] if cap else None,
+                "held": max((c[2] for c in history if c[2]), default=None),
                 "cap": [cap[0], cap[1]] if cap else None,
                 "econ": idx.get("econ"),
                 "race": mix,
@@ -259,6 +278,43 @@ def campuses(con) -> list[dict]:
             }
         )
     return sorted(out, key=lambda s: s["name"])
+
+
+def _young_peak(con) -> dict[str, dict[int, int]]:
+    """cds -> {fall year: TK and kindergarten enrollment} since 2005, where the state has it."""
+    out: dict[str, dict[int, int]] = {}
+    for cds, year, n in con.execute(
+        """
+        SELECT cds, TRY_CAST(left(academic_year, 4) AS INT) AS y, sum(TRY_CAST(gr_kn AS DOUBLE))
+        FROM enrollment_hist_raw
+        -- Files since 2014-15 list every student twice, under primary and combined enrollment.
+        WHERE cds LIKE '1964733%' AND coalesce(enr_type, 'P') = 'P'
+          AND regexp_matches(academic_year, '^20[0-9]{2}-')
+        GROUP BY 1, 2
+        UNION ALL
+        SELECT cds, TRY_CAST(left(academicyear, 4) AS INT),
+               max(coalesce(TRY_CAST(gr_tk AS DOUBLE), 0) + coalesce(TRY_CAST(gr_kn AS DOUBLE), 0))
+        FROM enrollment_raw
+        WHERE aggregatelevel = 'S' AND reportingcategory = 'TA' AND cds LIKE '1964733%'
+        GROUP BY 1, 2
+        """
+    ).fetchall():
+        if n and year >= 2005:
+            out.setdefault(cds, {})[year] = round(n)
+    return out
+
+
+def use_building_seats(schools: list[dict]) -> None:
+    """Replace the district's yearly seat count with the most students the school has held.
+
+    The district lowers its count as enrollment falls (Fourth Street Elementary: 654 seats in
+    2016, 338 in 2022), so it can't say what would fit. Where another school the game leaves
+    out now shares the site, the rooms may be taken, and the district's count stays.
+    """
+    for s in schools:
+        held = s.pop("held")
+        if s["cap"] and held and not s["also"]:
+            s["cap"][1] = max(s["cap"][1], held)
 
 
 def pools() -> dict:
@@ -414,7 +470,8 @@ def norm_closures(schools: list[dict], cur: dict) -> dict[str, float]:
         office = t[{"e": "clerical_elementary", "m": "clerical_middle"}.get(s["level"],
                                                                           "clerical_high")]
         for job, table in (("administrators", admin), ("clerical", office)):
-            out[job] += _norm(table, s["enr28"] + 100) - _norm(table, s["enr28"])
+            n = s["enr28"] - (s["pre"] if job == "clerical" else 0)
+            out[job] += _norm(table, n + 100) - _norm(table, n)
     return out
 
 
@@ -593,7 +650,8 @@ def normed_jobs(schools: list[dict], cur: dict) -> dict[str, float]:
         if lv != "elementary":
             used.append(("counseling", t[f"counselor_{lv}"]))
         for job, table in used:
-            lost[job] += _norm(table, s["enr27"]) - _norm(table, s["enr28"])
+            pre = s["pre"] if job == "clerical" else 0  # offices aren't staffed for preschool
+            lost[job] += _norm(table, s["enr27"] - pre) - _norm(table, s["enr28"] - pre)
     gone = cur["teaching"]["enrollment_2027"] - cur["teaching"]["enrollment_2028"]
     return {"teachers": cur["teaching"]["per_student"]} | {
         job: round(n / gone, 6) for job, n in lost.items()
@@ -636,6 +694,73 @@ def special_education(cur: dict) -> dict:
         "transfers": [round(-t - m, 1) for t, m in zip(u, upkeep, strict=True)],
         "source": e["source"],
         "page": e["page"],
+    }
+
+
+def sped_staffing(con, schools: list[dict], cur: dict) -> dict:
+    """Special education teachers in school budgets against the class size table, and how the
+    number of students has changed."""
+    year = con.execute("SELECT max(academic_year) FROM sped_setting_raw").fetchone()[0]
+    cast = "TRY_CAST({} AS DOUBLE)".format
+    state = {
+        r[0]: r[1:]
+        for r in con.execute(
+            f"""
+            SELECT cds, {cast("ps_rcgt80_n")} + {cast("ps_rc4079_n")},
+                   {cast("ps_rcl40_n")} + {cast("ps_ssos_n")}
+            FROM sped_setting_raw
+            WHERE aggregate_level = 'S' AND reportingcategory = 'TA' AND academic_year = ?
+              AND cds LIKE '1964733%'
+            """,
+            [year],
+        ).fetchall()
+    }
+    # Match districts on their codes: two years' files have the word NULL for the school code,
+    # which spoils the derived cds. 'All' includes the affiliated charters, which the school files count.
+    rows = con.execute(
+        f"""
+        SELECT reportingcategory, {cast("ps_rcl40_n")},
+               {cast("ps_rcgt80_n")} + {cast("ps_rc4079_n")}
+        FROM sped_setting_raw
+        WHERE county_code = '19' AND district_code = '64733' AND aggregate_level = 'D' AND charter_school = 'All'
+          AND academic_year = ? AND (reportingcategory LIKE 'DC_%' OR reportingcategory = 'TA')
+        """,
+        [year],
+    ).fetchall()
+    sizes = cur["sped_class_size"]
+    mix = {k[3:]: n for k, n, _ in rows if k != "TA" and n}
+    regular = {k: n for k, _, n in rows}
+    ecast = _table("ecast").filter(pl.col("kind") == "norm_day_2627")
+    counted = ecast.group_by("home_school").agg(
+        pl.col("sdc_k_5_6", "sdc_6_8", "sdc_9_12", "pre_k_sp_ed").sum()
+    )
+    bands = {r[0]: r[1:] for r in counted.iter_rows()}
+    found = []
+    for s in schools:
+        reg, apart = state[s["cds"]]
+        if reg is None or apart is None:
+            raise ValueError(f"special education counts are hidden for {s['name']}")
+        found.append({"day": bands[s["id"]][:3], "pre": bands[s["id"]][3], "regular": reg,
+                      "apart": apart})
+    out = sped_teachers(found, mix, regular["DC_SLI"] / regular["TA"], sizes)
+    budget = _table("school_budget").filter(
+        (pl.col("line") == "teachers") & (pl.col("fund") == "sped")
+        & pl.col("cost_center").is_in(ecast["cost_center"].to_list())
+    )
+    trend = con.execute(
+        f"""
+        SELECT academic_year, {cast("sped_enr_n")},
+               {cast("ps_rcl40_n")} + {cast("ps_ssos_n")} + {cast("ps_pss_n")}
+        FROM sped_setting_raw
+        WHERE county_code = '19' AND district_code = '64733' AND aggregate_level = 'D' AND charter_school = 'N'
+          AND reportingcategory = 'TA'
+        ORDER BY 1
+        """
+    ).fetchall()
+    return out | {
+        "budgeted": round(budget["fte"].sum()),
+        "year": year,
+        "trend": [[y, round(n), round(apart)] for y, n, apart in trend],
     }
 
 
@@ -761,8 +886,10 @@ def export_lausd_budget() -> None:
     con = duckdb.connect(str(DUCKDB_PATH), read_only=True)
     try:
         schools = campuses(con)
-        central = add_central_estimate(con, schools)
         add_campuses(con, schools)
+        use_building_seats(schools)
+        central = add_central_estimate(con, schools)
+        staffed = sped_staffing(con, schools, cur)
     finally:
         con.close()
     norms: dict[str, list] = {}
@@ -776,6 +903,7 @@ def export_lausd_budget() -> None:
     cur["floors"] = staffing_floors(schools, cur)
     cur["normed_jobs"] = normed_jobs(schools, cur)
     cur["special_education"] = special_education(cur)
+    cur["sped_staffing"] = staffed
     cur["required_positions"] = required_positions(schools, cur)
     cur["school_funds"] = school_funds()
     cur["history"] = history()

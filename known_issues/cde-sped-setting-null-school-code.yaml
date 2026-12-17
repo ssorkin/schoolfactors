@@ -1,0 +1,13 @@
+id: cde-sped-setting-null-school-code
+dataset: sped_setting
+years: [2024, 2025]
+kind: format-drift
+title: Two special education setting files write "NULL" for the school code of district rows
+description: >
+  In the 2023-24 and 2024-25 Special Education Enrollment by Program Setting files, rows above
+  school level carry the text "NULL" in School Code. The 2022-23 and 2025-26 files leave it
+  blank. The derived cds for those district rows is therefore "1964733000NULL" instead of
+  "19647330000000". The values themselves are not affected. Queries on district rows match
+  county_code and district_code instead of cds.
+evidence: >
+  sped_setting_raw, county_code 19, district_code 64733, aggregate_level D, reportingcategory TA.

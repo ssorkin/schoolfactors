@@ -28,7 +28,7 @@ export function newState(start = 'district') {
 		programs: { nonlabor: zero(), transport: zero(), bsap: zero() },
 		consol: null, // {policy: [id by year], save: [new $M a year by year], skip: [site keys]}; null = the district's dollars
 		closures: [], // picked by hand in older links: {id, year, mode: 'close'|'share', to: [[id, share]]}
-		sites: { leave: 0, custodians: 25, vacant: 25, moving: 0.5, busMiles: 2, busCost: 3000, lease: 0, maxMiles: 2 },
+		sites: { leave: 0, custodians: 25, vacant: 25, moving: 0.5, busMiles: 2, busCost: 3000, lease: 0, maxMiles: 2, maxFull: 85, roomsFull: true, rooms: 0.25 },
 		revenue: {
 			cola: zero(), base: zero(), onetime: zero(), sped: zero(), fedLoss: zero(),
 			backfill: 100, parcel: 0
@@ -146,25 +146,36 @@ export function sitesOf(schools) {
 		return {
 			key, members, name: members[0].campus ?? members[0].name,
 			enr28: sum(members.map((s) => s.enr28)),
-			seats: known.length ? sum(known.map((s) => s.cap[1])) : null,
+			seats: known.length ? sum(known.map((s) => s.cap[1])) : null, // the most students it has held since 2016
+			op: known.length ? sum(known.map((s) => s.op)) : null, // the district's 2022 count of seats in rooms it uses
 			ll: [0, 1].map((i) => sum(members.map((s) => s.ll[i])) / members.length),
 			also: [...new Set(members.flatMap((s) => s.also ?? []))]
 		};
 	});
 }
-/** The receiver enrolls students in grades that cover most of the closing school's students. */
+const OFFERS = 5; // students in a grade before we say a school teaches it
+/** A primary center's partner: an elementary within half a mile that has no kindergarten and
+ * picks up where the center's grades end. */
+export function partners(s, t) {
+	const top = s.grades.findLastIndex((n) => n > 0);
+	return top >= 0 && top <= 2 && t.level === 'e' && t.grades[0] < OFFERS && t.grades[top + 1] >= OFFERS && miles(s.ll, t.ll) <= 0.5;
+}
+/** Whether t can teach grade g (0 = TK and kindergarten) to students of s. */
+export const teaches = (s, t, g) => t.grades[g] >= OFFERS || (g <= 2 && partners(s, t));
+/** The receiver can teach every grade the closing school has. */
 export function serves(s, t) {
-	const all = sum(s.grades);
-	if (!all) return s.level === t.level;
-	return sum(s.grades.map((n, g) => (t.grades[g] > 0 ? n : 0))) / all >= 0.7;
+	if (!sum(s.grades)) return s.level === t.level;
+	return s.grades.every((n, g) => !n || teaches(s, t, g));
 }
 
-export function staffNorms(data, s, n) {
+/** Positions the staffing tables give school s at n students, `pre` of them in state
+ * preschool, which the office staffing table leaves out. */
+export function staffNorms(data, s, n, pre = s.pre) {
 	const sec = s.level !== 'e';
 	const N = data.norms;
 	return {
 		administrators: norm(sec ? N.admin_secondary : N.admin_elementary, n),
-		clerical: norm(s.level === 'e' ? N.clerical_elementary : s.level === 'm' ? N.clerical_middle : N.clerical_high, n),
+		clerical: norm(s.level === 'e' ? N.clerical_elementary : s.level === 'm' ? N.clerical_middle : N.clerical_high, n - pre),
 		counseling: sec ? norm(s.level === 'm' ? N.counselor_middle : N.counselor_high, n) : 0,
 		other_classified: aides(sec ? data.aide_norms.secondary : data.aide_norms.elementary, n)
 	};
@@ -276,7 +287,7 @@ export function closureEffects(data, schools, state) {
 	if (!state.closures.length) return out;
 	const perSeat = data.assumptions.utilities.value / seats;
 	const att = data.assumptions.attendance.planned / 100;
-	const gain = YEARS.map(() => new Map()); // receiver id → added students, by year
+	const gain = YEARS.map(() => new Map()); // receiver id → [added students, preschoolers among them], by year
 	const targets = (c) => c.to.filter(([id]) => byId.has(id) && id !== c.id);
 	const fault = (c) => (!targets(c).length ? 'has no receiving school' : targets(c).some(([id]) => closing.has(id)) ? 'sends students to a school that is also closing' : null);
 	const site = new Map(sitesOf(schools).flatMap((g) => g.members.map((s) => [s.id, g])));
@@ -326,9 +337,12 @@ export function closureEffects(data, schools, state) {
 			out.leavers[i] += leavers;
 			out.leaverAda[i] -= leavers * att;
 			if (state.staffFollows) out.leaverStaff[i] += (leavers * data.teaching.cost_per_student) / 1e6;
-			if (c.mode !== 'share') for (const [id, w] of row.to) gain[i].set(id, (gain[i].get(id) ?? 0) + moved * w);
+			if (c.mode !== 'share') for (const [id, w] of row.to) {
+				const [n, pre] = gain[i].get(id) ?? [0, 0];
+				gain[i].set(id, [n + moved * w, pre + (moved / (s.enr28 || 1)) * s.pre * w]);
+			}
 		}
-		out.moving[y] -= set.moving;
+		out.moving[y] -= set.moving + (c.rooms ?? 0) * set.rooms;
 	}
 	// Staff set by enrollment tables: what the closed schools had, less what receivers gain.
 	for (let i = 0; i < 3; i++) {
@@ -352,10 +366,10 @@ export function closureEffects(data, schools, state) {
 				change[j] += j === 'other_classified' ? have : Math.min(n[j], have);
 			}
 		}
-		for (const [id, g] of gain[i]) {
+		for (const [id, [g, pre]] of gain[i]) {
 			const t = byId.get(id);
 			const a = staffNorms(data, t, t.enr28);
-			const b = staffNorms(data, t, t.enr28 + g);
+			const b = staffNorms(data, t, t.enr28 + g, t.pre + pre);
 			for (const j of Object.keys(change)) {
 				const scale = j === 'other_classified' ? (t.staff[j]?.[0] ?? 0) / (a[j] || 1) : 1;
 				change[j] -= (b[j] - a[j]) * scale;

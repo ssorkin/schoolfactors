@@ -18,7 +18,7 @@ CUR = {
 
 
 def school(level, n, quintile=1, special=False):
-    return {"level": level, "enr28": n, "quintile": quintile, "special": special}
+    return {"level": level, "enr28": n, "pre": 0, "quintile": quintile, "special": special}
 
 
 def test_norm_closures_count_only_schools_inside_the_moved_band():

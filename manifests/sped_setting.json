@@ -1,0 +1,38 @@
+{
+  "spedps2223.txt": {
+    "dataset": "sped_setting",
+    "filename": "spedps2223.txt",
+    "url": "https://www3.cde.ca.gov/demo-downloads/sped/spedps2223.txt",
+    "sha256": "da15cc619898178deda25c796f00dc432db8994e65c5f4712b6aa48b6af3e9e8",
+    "size": 11992138,
+    "downloaded_at": "2026-12-17T21:37:55+00:00",
+    "note": "special education enrollment by program setting; downloaded by hand from links on https://www.cde.ca.gov/ds/ad/filesspedps.asp"
+  },
+  "spedps2324.txt": {
+    "dataset": "sped_setting",
+    "filename": "spedps2324.txt",
+    "url": "https://www3.cde.ca.gov/demo-downloads/sped/spedps2324.txt",
+    "sha256": "101b18242ba4f0c40a0965a5c9cd57350169866dd9da9f8fac036cf72e947c4e",
+    "size": 12086008,
+    "downloaded_at": "2026-12-17T21:37:56+00:00",
+    "note": "special education enrollment by program setting; downloaded by hand from links on https://www.cde.ca.gov/ds/ad/filesspedps.asp"
+  },
+  "spedps2425.txt": {
+    "dataset": "sped_setting",
+    "filename": "spedps2425.txt",
+    "url": "https://www3.cde.ca.gov/demo-downloads/sped/spedps2425.txt",
+    "sha256": "0ff89ec8eaa97afc2eea71543b5454f18ba5e857a5289357a697ccbfb1e53d22",
+    "size": 13059231,
+    "downloaded_at": "2026-12-17T21:37:56+00:00",
+    "note": "special education enrollment by program setting; downloaded by hand from links on https://www.cde.ca.gov/ds/ad/filesspedps.asp"
+  },
+  "spedps2526.txt": {
+    "dataset": "sped_setting",
+    "filename": "spedps2526.txt",
+    "url": "https://www3.cde.ca.gov/demo-downloads/sped/spedps2526.txt",
+    "sha256": "8b57ec072772757edbf658432dd321bdb9126f0a48bd2e7f4c3eb596422dd5c0",
+    "size": 12385451,
+    "downloaded_at": "2026-12-17T21:37:56+00:00",
+    "note": "special education enrollment by program setting; downloaded by hand from links on https://www.cde.ca.gov/ds/ad/filesspedps.asp"
+  }
+}

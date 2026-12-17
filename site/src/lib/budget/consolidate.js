@@ -1,7 +1,8 @@
 // Which campuses to close for a given amount of savings. Each policy is an order: the plan
 // goes down the list until the year's savings are met, so raising the target only adds
-// campuses. Students go to the nearest schools with room.
-import { YEARS, sitesOf, serves, miles, staffNorms, costPerPosition, planAmounts, closureEffects, breakEven, perStudentRate } from './engine.js';
+// campuses. Students go to the partner elementary if theirs is a primary center, otherwise to
+// the nearest school with room that teaches their grades.
+import { YEARS, sitesOf, serves, teaches, partners, miles, staffNorms, costPerPosition, planAmounts, closureEffects, breakEven, perStudentRate } from './engine.js';
 
 const sum = (a) => a.reduce((t, v) => t + v, 0);
 const MIN_SAVE = 0.1; // $M a year; closures that save less are left out
@@ -25,17 +26,52 @@ export function consolOf(data, state) {
 	return { ...c, save: [c.save[0], c.save[1] ?? Math.max(0, v[1] - c.save[0]), c.save[2]] };
 }
 
-const nearby = new WeakMap(); // schools → id → other schools serving the same grades, nearest first
+const PER_DAY_CLASS = 10; // students in a special day class; the district's table runs 6 to 12
+const perRoom = (s) => (s.level === 'e' ? 24 : 30); // students in an ordinary classroom
+/** Seats a school's students need elsewhere: each special day class takes a whole room. */
+const seatsFor = (s) => s.enr28 + Math.max(0, Math.ceil(s.day / PER_DAY_CLASS) * perRoom(s) - s.day);
+const kRooms = (t) => Math.ceil(Math.max(t.young, t.grades[0]) / 24) * 24; // places in the rooms those classes filled
+const SPLIT = 0.5; // miles a split must save to be worth dividing a school
+const NONE = { n: 0, seats: 0, young: 0, pre: 0 };
+/** Too full to close: near what the building has held, or past the rooms now in use. */
+export const isFull = (g, set) => (100 * g.enr28) / g.seats > set.maxFull || (set.roomsFull && g.enr28 >= g.op);
+
+const nearby = new WeakMap(); // schools → id → schools that teach any of the same grades, partner first, then nearest
 function candidates(schools, s) {
 	if (!nearby.has(schools)) nearby.set(schools, new Map());
 	const memo = nearby.get(schools);
-	if (!memo.has(s.id))
+	if (!memo.has(s.id)) {
+		const need = s.grades.flatMap((n, g) => (n ? [g] : []));
 		memo.set(s.id, schools
-			.filter((t) => t.cap && !t.special && t.id !== s.id && !(s.campus && t.campus === s.campus) && serves(s, t))
-			.map((t) => ({ t, mi: miles(s.ll, t.ll) }))
-			.filter((c) => c.mi <= 10)
+			// Magnet schools admit by application, so they only take students from other magnets.
+			.filter((t) => t.cap && !t.special && t.id !== s.id && !(s.campus && t.campus === s.campus) && (!t.magnet || s.magnet))
+			.map((t) => ({ t, mi: miles(s.ll, t.ll), all: serves(s, t), can: need.filter((g) => teaches(s, t, g)), partner: partners(s, t) }))
+			.filter((c) => c.mi <= 10 && (c.all || (c.can.length && (s.level === 'e' || c.t.level !== 'e'))))
 			.sort((a, b) => a.mi - b.mi));
+	}
 	return memo.get(s.id);
+}
+
+/** Share of s's students and of its youngest that each of two schools takes: a grade only one
+ * teaches goes there, the rest to a until it fills. Null if they don't fit. */
+function divide(s, a, b) {
+	const all = s.grades.reduce((t, v) => t + v, 0);
+	let only = [0, 0], either = 0, youngOnly = [0, 0], youngEither = 0;
+	for (let g = 0; g < 13; g++) {
+		const n = s.grades[g];
+		if (!n) continue;
+		const ia = a.can.includes(g), ib = b.can.includes(g);
+		if (!ia && !ib) return null;
+		if (ia && ib) { either += n / all; if (!g) youngEither = n; }
+		else { only[ia ? 0 : 1] += n / all; if (!g) youngOnly[ia ? 0 : 1] = n; }
+	}
+	const seats = seatsFor(s);
+	let x = Math.min(either, Math.max(0, a.free / seats - only[0]));
+	if (youngEither) x = Math.min(x, (either * a.young) / youngEither);
+	const w = only[0] + x;
+	const y = [youngOnly[0] + (either ? (youngEither * x) / either : 0), youngOnly[1] + (either ? (youngEither * (either - x)) / either : 0)];
+	if (w <= 0.02 || w >= 0.98 || w * seats > a.free + 1e-6 || (1 - w) * seats > b.free + 1e-6 || y[0] > a.young + 1e-6 || y[1] > b.young + 1e-6) return null;
+	return [[a, w, y[0]], [b, 1 - w, y[1]]];
 }
 
 /** Where one campus's students would go and what closing it would save, given the students
@@ -47,34 +83,53 @@ function place(ctx, g, load, shut) {
 	const trips = {}; // 'from>to' → miles
 	let save = 0, trip = 0;
 	for (const s of g.members) {
+		const seats = seatsFor(s), young = s.grades[0];
 		const near = candidates(schools, s)
 			.filter((c) => c.mi <= set.maxMiles && !shut.has(c.t.id))
-			.map((c) => ({ ...c, free: c.t.cap[1] - c.t.enr28 - (next.get(c.t.id) ?? 0) }))
+			.map((c) => {
+				const l = next.get(c.t.id) ?? NONE;
+				return {
+					...c, free: c.t.cap[1] - c.t.enr28 - l.seats,
+					// A school takes no more TK and kindergarten classes than it has had since 2005.
+					// A primary center's partner may take more, and pays to convert the rooms.
+					young: c.partner ? Infinity : kRooms(c.t) - c.t.grades[0] - l.young
+				};
+			})
 			.filter((c) => c.free > 0);
-		const one = near.find((c) => c.free >= s.enr28);
-		let to = one && [[one, 1]];
-		// No single school has room: split between two of the four nearest.
-		for (let i = 0; i < 3 && !to; i++)
-			for (let k = i + 1; k < Math.min(4, near.length) && !to; k++)
-				if (near[i].free + near[k].free >= s.enr28) {
-					const w = Math.min(near[i].free / s.enr28, Math.max(0.5, 1 - near[k].free / s.enr28));
-					to = [[near[i], w], [near[k], 1 - w]];
+		const fits = (c) => c.all && c.free >= seats && c.young >= young;
+		const one = near.find((c) => c.partner && fits(c)) ?? near.find(fits);
+		let to = one && [[one, 1, young]];
+		if (!to || (!one.partner && one.mi > SPLIT)) {
+			// Split between the two schools that make the shortest trip, from the six nearest
+			// and the three nearest for each grade.
+			const pool = near.filter((c, i) => i < 6 || c.can.some((k) => near.filter((d) => d.can.includes(k)).indexOf(c) < 3));
+			let best = one ? one.mi - SPLIT : Infinity;
+			for (let i = 0; i < pool.length; i++)
+				for (let k = i + 1; k < pool.length; k++) {
+					if (pool[i].mi >= best) break;
+					const d = divide(s, pool[i], pool[k]);
+					const len = d && sum(d.map(([c, w]) => c.mi * w));
+					if (d && len < best) { best = len; to = d; }
 				}
+		}
 		if (!to) return null;
 		const had = staffNorms(data, s, s.enr28);
 		for (const j of NORMED) save += (j === 'other_classified' ? (s.staff[j]?.[0] ?? 0) : Math.min(had[j], s.staff[j]?.[0] ?? 0)) * cost(j);
 		for (const j of ['health', 'librarian']) save += Math.min(1, s.staff[j]?.[0] ?? 0) * cost(j);
 		if (!g.also.length) save += (s.staff.custodians?.[0] ?? 0) * (1 - set.custodians / 100) * cost('custodians') + (s.cap ? perSeat * s.cap[1] * (1 - (set.lease > 0 ? 0 : set.vacant) / 100) : 0);
-		for (const [c, w] of to) {
-			const t = c.t, before = next.get(t.id) ?? 0, n = s.enr28 * w;
-			const now = staffNorms(data, t, t.enr28), a = staffNorms(data, t, t.enr28 + before), b = staffNorms(data, t, t.enr28 + before + n);
+		let rooms = 0;
+		for (const [c, w, k] of to) {
+			const t = c.t, l = next.get(t.id) ?? NONE, n = s.enr28 * w, pre = s.pre * w;
+			const now = staffNorms(data, t, t.enr28), a = staffNorms(data, t, t.enr28 + l.n, t.pre + l.pre), b = staffNorms(data, t, t.enr28 + l.n + n, t.pre + l.pre + pre);
 			for (const j of NORMED) save -= (b[j] - a[j]) * (j === 'other_classified' ? (t.staff[j]?.[0] ?? 0) / (now[j] || 1) : 1) * cost(j);
 			if (c.mi > set.busMiles) save -= (n * set.busCost) / 1e6;
-			next.set(t.id, before + n);
+			const over = (v) => Math.ceil(Math.max(0, t.grades[0] + v - kRooms(t)) / 24);
+			rooms += over(l.young + k) - over(l.young);
+			next.set(t.id, { n: l.n + n, seats: l.seats + seats * w, young: l.young + k, pre: l.pre + pre });
 			trip += n * c.mi;
 			trips[`${s.id}>${t.id}`] = c.mi;
 		}
-		list.push({ id: s.id, to: to.map(([c, w]) => [c.t.id, w]) });
+		list.push({ id: s.id, to: to.map(([c, w]) => [c.t.id, w]), rooms });
 	}
 	if (!g.also.length) save += set.lease;
 	return { site: g, list, load: next, save, trip, trips };
@@ -98,11 +153,14 @@ export function planClosures(data, schools, state, consol = consolOf(data, state
 	// Closures picked by hand in older links come first.
 	const byId = new Map(schools.map((s) => [s.id, s]));
 	const manual = new Set(state.closures.map((c) => c.id));
-	for (const c of state.closures) for (const [id, w] of c.to) load.set(id, (load.get(id) ?? 0) + (byId.get(c.id)?.enr28 ?? 0) * w);
+	for (const c of state.closures) for (const [id, w] of c.to) {
+		const s = byId.get(c.id), l = load.get(id) ?? NONE;
+		if (s) load.set(id, { n: l.n + s.enr28 * w, seats: l.seats + seatsFor(s) * w, young: l.young + s.grades[0] * w, pre: l.pre + s.pre * w });
+	}
 	const skip = new Set(consol.skip);
 	let pool = sites.filter((g) => {
 		if (g.members.some((s) => manual.has(s.id))) { for (const s of g.members) shut.add(s.id); return false; }
-		return g.seats && g.enr28 > 0 && !skip.has(g.key) && !g.members.some((s) => s.special || s.charter);
+		return g.seats && g.enr28 > 0 && !isFull(g, state.sites) && !skip.has(g.key) && !g.members.some((s) => s.special || s.charter);
 	});
 	const alone = new Map(pool.map((g) => [g.key, place(ctx, g, load, shut)]));
 	const years = [];
@@ -154,7 +212,7 @@ export function summarize(data, schools, state, picks) {
 		campuses: picks.length, schools: closures.length, students,
 		miles: students ? sum(picks.map((p) => p.trip)) / students : 0,
 		full: students ? (100 * students) / sum(picks.map((p) => p.site.seats)) : null,
-		staff: e.staff[2], site: e.site[2], lease: e.lease[2], bus: -e.bus[2], moving: -sum(e.moving),
+		staff: e.staff[2], site: e.site[2], lease: e.lease[2], bus: -e.bus[2], moving: -sum(e.moving), rooms: sum(closures.map((c) => c.rooms ?? 0)),
 		annual, lost, net: annual - lost, after: e.after,
 		breakEven: closures.length ? breakEven(data, schools, state, closures)?.pct : null
 	};

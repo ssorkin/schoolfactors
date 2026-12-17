@@ -48,6 +48,9 @@ sources:
   j90:
     title: CDE certificated salary data, J-90 (LAUSD teachers by salary step, 2024-25)
     url: https://www.cde.ca.gov/ds/fd/cs/
+  sped_setting:
+    title: CDE special education enrollment by program setting (2022-23 to 2025-26)
+    url: https://www.cde.ca.gov/ds/ad/filesspedps.asp
   pearman:
     title: Pearman, fiscal consequences of school closures in California (2026)
     url: https://www.gettingdowntofacts.com/
@@ -196,6 +199,18 @@ plan_totals: {fsp2: [796, 1362, 1438]}   # printed totals; lines round
 
 cra_funds: {on_hand: 228, per_year: 36, source: slides, page: "22"}
 sped_contribution: {y2024: 957.1, y2026: 1490, source: fcmat, page: "PDF p. 12"}
+# Students per special education teacher, 2027-28 staffing bulletins, Attachment C: [smaller,
+# larger] where the table has two sizes for students the state puts in one disability group.
+# AUT: autism, modified or core curriculum. ID: severe or moderate. Deaf and vision: to age 8
+# or older. Learning, health, speech and orthopedic disabilities and brain injury have no
+# class of their own for every student, so they take the special day program's two sizes.
+sped_class_size:
+  day: {AUT: [6, 9], DB: [6, 8], DFHI: [6, 8], HH: [6, 8], VI: [6, 8], ED: [8, 8], MD: [8, 8],
+        ID: [10, 12], SLD: [9, 12], OHI: [9, 12], SLI: [9, 12], OI: [9, 12], TBI: [9, 12]}
+  preschool: [8, 10]
+  resource: 28
+  source: staffing
+  page: Attachment C
 # Special education cost, $M. 2025-26 = general fund transfer (estimated actual plus the $33M
 # the year-end report added) + state special education aid in the year-end report. 2026-27 =
 # adopted transfer + adopted aid + the $232M spending increase since June (report p. 7).

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import * as B from '../src/lib/budget/engine.js';
-import { POLICIES, consolOf, planClosures, comparePolicies, summarize } from '../src/lib/budget/consolidate.js';
+import { POLICIES, consolOf, planClosures, comparePolicies, summarize, isFull } from '../src/lib/budget/consolidate.js';
 
 const load = (f) => JSON.parse(readFileSync(new URL(`../static/data/lausd/${f}`, import.meta.url)));
 const data = load('budget.json');
@@ -111,10 +111,53 @@ test('closures conserve students, never overfill a school or use a closing one',
 		near([...r.after.values()].reduce((a, v) => a + v.added, 0) + r.leavers[2], list.reduce((a, x) => a + byId.get(x.id).enr28, 0), 1e-6);
 		for (const x of list) for (const [to] of x.to) {
 			assert.ok(!ids.has(to));
-			assert.ok(B.serves(byId.get(x.id), byId.get(to)) && B.miles(byId.get(x.id).ll, byId.get(to).ll) <= 2);
+			assert.ok(B.miles(byId.get(x.id).ll, byId.get(to).ll) <= 2);
 		}
+		for (const x of list) byId.get(x.id).grades.forEach((n, g) => assert.ok(!n || x.to.some(([to]) => B.teaches(byId.get(x.id), byId.get(to), g)), `${byId.get(x.id).name} grade ${g}`));
 		for (const a of go((s) => (s.consol = c)).closures.after.values()) assert.ok(a.students <= a.cap + 1e-6);
 	}
+});
+
+const named = (n) => schools.find((s) => s.name === n);
+test('full schools never close', () => {
+	const { maxFull } = fresh().sites;
+	for (const id of Object.keys(POLICIES)) for (const p of planned(consol([500, 0, 0], { policy: [id, id, id] })).years[0].picks) {
+		assert.ok((100 * p.site.enr28) / p.site.seats <= maxFull && p.site.enr28 < p.site.op, p.site.name);
+	}
+	const jones = B.sitesOf([named('Jones PC')])[0];
+	assert.ok(isFull(jones, fresh().sites));
+	assert.ok(!isFull(jones, { ...fresh().sites, roomsFull: false }), 'the building has held far more');
+});
+
+test('a primary center joins the partner elementary next to it', () => {
+	const pc = named('4th Street Primary Center'), partner = named('Fourth Street Elementary');
+	assert.ok(B.partners(pc, partner));
+	assert.ok(!B.partners(named('Amanecer PC'), partner), 'too far');
+	const list = planned(consol([60, 0, 0])).closures;
+	for (const [from, to] of [[pc, partner], [named('Hooper PC'), named('Hooper Avenue Elementary')]]) {
+		assert.deepEqual(list.find((c) => c.id === from.id).to, [[to.id, 1]]);
+	}
+	// Hooper Avenue has had no kindergarten since 2005, so its rooms need converting.
+	assert.ok(list.find((c) => c.id === named('Hooper PC').id).rooms > 0);
+	assert.equal(list.find((c) => c.id === pc.id).rooms, 0);
+});
+
+test('schools without a partner role never take more kindergarten classes than they have had', () => {
+	for (const id of Object.keys(POLICIES)) {
+		const list = planned(consol([60, 0, 0], { policy: [id, id, id] })).closures;
+		const kids = new Map();
+		for (const c of list) if (c.to.length === 1) kids.set(c.to[0][0], (kids.get(c.to[0][0]) ?? 0) + schools.find((s) => s.id === c.id).grades[0]);
+		for (const [to, n] of kids) {
+			const t = schools.find((s) => s.id === to);
+			if (n && !list.some((c) => c.to[0][0] === to && c.rooms)) assert.ok(t.grades[0] + n <= Math.ceil(Math.max(t.young, t.grades[0]) / 24) * 24, t.name);
+		}
+	}
+});
+
+test('office staffing leaves out state preschool', () => {
+	const s = { ...plain[0], level: 'e', pre: 60 };
+	const n = data.norms.clerical_elementary.find(([lo]) => lo === 850)[0];
+	assert.ok(B.staffNorms(data, s, n + 10).clerical < B.staffNorms(data, { ...s, pre: 0 }, n + 10).clerical);
 });
 
 test('the planner and the budget agree on what closures save', () => {
@@ -513,7 +556,7 @@ test('schools on one campus close together, and none of them receives the others
 	const list = planned(consol([100, 0, 0], { policy: ['value', 'value', 'value'] })).closures;
 	const ids = new Set(list.map((c) => c.id));
 	const shared = B.sitesOf(schools).filter((x) => x.members.length > 1 && x.members.some((s) => ids.has(s.id)));
-	assert.ok(shared.length > 2);
+	assert.ok(shared.length >= 2);
 	for (const x of shared) assert.ok(x.members.every((s) => ids.has(s.id)), x.name);
 	for (const c of list) for (const [to] of c.to) assert.ok(!byId.get(c.id).campus || byId.get(to).campus !== byId.get(c.id).campus);
 });

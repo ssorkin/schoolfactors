@@ -31,6 +31,7 @@ TAB_FAMILIES = [
     "acgr",
     "cgr",
     "stability",
+    "sped_setting",
     "staff_exp",
     "staff_edu",
     "staff_ratio",

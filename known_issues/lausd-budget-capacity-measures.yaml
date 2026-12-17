@@ -12,5 +12,8 @@ evidence: >
   data/parquet lausd_capacity, latest year, joined to 2027-28 ECAST enrollment; FCMAT
   fiscal health risk analysis, PDF pp. 11-12.
 handling: >
-  The budget game uses the per-school file, the only one with a number for each campus.
-  It is the more cautious of the two about free seats. The method page states both.
+  The per-school count falls with enrollment (Fourth Street Elementary: 654 seats in 2016,
+  338 in 2022), and FCMAT found that the district understates its capacity. The budget game
+  uses the most students each school has held since 2016, or the 2022 count if higher, for
+  about 530,000 seats. Schools sharing a site with a school outside the game keep the 2022
+  count. The method page states all three.

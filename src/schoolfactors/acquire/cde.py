@@ -75,6 +75,12 @@ SCRAPED_FAMILIES: list[tuple[str, str, str, str]] = [
         "student stability rate (mobility covariate)",
     ),
     (
+        "sped_setting",
+        f"{CDE}/ds/ad/filesspedps.asp",
+        "demo-downloads/",
+        "special education enrollment by program setting (disability only above school level)",
+    ),
+    (
         "ppe",
         f"{CDE}/fg/ac/es/essappedata.asp",
         "documents/essappe",
