@@ -233,11 +233,43 @@ export const SCENES = [
 			'The unions haven\'t agreed. They already said no for 2027-28.',
 			'You choose the deal. Getting the other side to sign is the hard part, and the game can\'t tell you the odds.'
 		],
-		options: ({ data, state }) => [[0, 'No unpaid days'], [5, 'Five days, as planned'], [10, 'Ten days']].map(([d, title]) => ({
-			id: `d${d}`, title, tag: d ? `${money(d * data.assumptions.furlough_day.value)} a year` : 'No pay cut',
-			text: d ? `Every employee takes ${d} unpaid days a year, starting in 2028-29.` : `Pay stays whole. The plan loses ${money(5 * data.assumptions.furlough_day.value)} a year.`,
-			apply: () => edit(state, (s) => (s.furlough.days = [0, d]))
-		}))
+		options: ({ data, state }) => {
+			const W = data.assumptions.teacher_work_year, per = data.assumptions.furlough_day.value;
+			return [...new Set([0, W.pupil_free, 5, 10])].map((d) => ({
+				id: `d${d}`, title: d ? `${d === 5 ? 'Five' : d === 10 ? 'Ten' : d === 2 ? 'Two' : d} days${d === 5 ? ', as planned' : ''}` : 'No unpaid days', tag: d ? `${money(d * per)} a year` : 'No pay cut',
+				text: !d ? `Pay stays whole. The plan loses ${money(5 * per)} a year.`
+					: d <= W.pupil_free ? `Every employee takes ${d} unpaid days a year, starting in 2028-29. Teachers take the ${W.pupil_free} paid days they work without students, so no school days are lost.`
+						: `Every employee takes ${d} unpaid days a year, starting in 2028-29. Teachers have only ${W.pupil_free} paid days without students, so you'll choose where the rest come from.`,
+				// The district's plan assumes no school days are lost.
+				apply: () => edit(state, (s) => { s.furlough.days = [0, d]; s.furlough.school = [0, 0]; })
+			}));
+		}
+	},
+	{
+		id: 'schooldays', kind: 'choice', mon: ['OCT', '2027'], y: 1,
+		title: 'Which days go unpaid?',
+		skip: ({ data, state }) => !B.schoolDaysLost(data, state.furlough.days[1]),
+		body: ({ data, state }) => {
+			const W = data.assumptions.teacher_work_year, P = data.assumptions.day_penalty, d = state.furlough.days[1];
+			return [
+				`The teachers' contract pays for ${W.paid_days} work days: 180 school days and ${W.pupil_free} without students. It also pays for ${W.paid_holidays} holidays and other days off.`,
+				`So ${d - W.pupil_free} of your ${d} unpaid days have to come from somewhere else. The district's plan doesn't say where.`,
+				`California requires 180 school days. Each day below that costs the district ${(100 * P.rate).toFixed(2)}% of its main state funding, and the law's penalty covers up to ${P.max_days} days.`
+			];
+		},
+		options: ({ data, schools, state }) => {
+			const W = data.assumptions.teacher_work_year, d = state.furlough.days[1], lost = B.schoolDaysLost(data, d), rest = d - W.pupil_free - lost;
+			const short = edit(state, (s) => (s.furlough.school = [0, lost]));
+			const penalty = -B.run(data, schools, short).effects.find((e) => e.id === 'penalty').d[1];
+			return [
+				{ id: 'holidays', title: 'Unpaid holidays', tag: 'School year stays 180 days', text: `The other ${d - W.pupil_free} days come out of paid holidays. Students lose no school days. This is what the plan's savings assume.`, apply: () => state },
+				{
+					id: 'school', title: 'A shorter school year', tag: `${money(penalty)} a year penalty`,
+					text: `Schools close for ${lost} of the unpaid days${rest > 0 ? `, and the other ${rest} come out of paid holidays` : ''}. The state takes back ${money(penalty)} a year, ${money(penalty / lost)} a day. A day saves ${money(data.assumptions.furlough_day.value)}.`,
+					apply: () => short
+				}
+			];
+		}
 	},
 	{
 		id: 'premium', kind: 'choice', mon: ['OCT', '2027'], y: 1,
@@ -321,7 +353,8 @@ export function trace(data, schools, picks) {
 export function countsOn(data, state, result) {
 	const A = data.assumptions, out = [];
 	state.revenue.cola.forEach((v, y) => { if (v > 0.005) out.push(`The state paying a ${pct(A.cola.values[Math.min(y, 1)] + v)} cost-of-living increase in ${fy(y)}, more than the district assumes`); });
-	if (state.furlough.days[1] > 0) out.push(`Unions agreeing to ${state.furlough.days[1]} unpaid days a year`);
+	const days = state.furlough.days[1], off = days - data.assumptions.teacher_work_year.pupil_free - state.furlough.school[1];
+	if (days > 0) out.push(`Unions agreeing to ${days} unpaid days a year${off > 0 ? `, ${off} of them paid holidays` : ''}`);
 	const health = data.plan.find((l) => l.id === 'health');
 	if (B.planAmounts(health, state)[1] > 0) out.push(`Unions agreeing to pay ${money(B.planAmounts(health, state)[1])} a year more for health insurance`);
 	if (Object.values(state.classSize).some((v, i) => i < 4 && v > 0)) out.push('The teachers union reopening its contract to raise class sizes');

@@ -169,6 +169,7 @@ assumptions:
   day_penalty: {rate: 0.0056, max_days: 5, source: ec46208, page: subd. (c)}
   parcel_tax: {cents: 16, yield: 500, yes_pct: 45.68, source: measure_ee, page: web page}
   lao_cola: {value: 7.88, share_funded: 0.75, source: lao, page: "PDF p. 13"}
+  teacher_work_year: {paid_days: 182, pupil_free: 2, paid_holidays: 22, source: utla, page: "36 of the PDF (Article IX, section 10.0)"}
   closure_study: {per_pupil: 440, source: pearman, page: "PDF p. 2"}
   capacity: {seats: 718475, students: 353065, host_schools: 738, under_60: 481, source: fcmat, page: "PDF p. 11-12"}
 

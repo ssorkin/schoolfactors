@@ -43,6 +43,10 @@ export function newState(start = 'district') {
 }
 
 export const furloughBase = [0, 5, 5];
+/** School days lost when everyone takes `days` unpaid days and none come out of paid
+ * holidays: teachers have only a few paid days without students. The penalty law covers
+ * up to five. */
+export const schoolDaysLost = (data, days) => Math.min(data.assumptions.day_penalty.max_days, Math.max(0, days - data.assumptions.teacher_work_year.pupil_free));
 
 /** Plan amount for [2027-28, 2028-29, 2029-30]. Recurring lines carry into 2029-30. */
 export function planAmounts(line, state) {
@@ -244,7 +248,6 @@ export function lcffParts(data, i) {
 	}
 	return p;
 }
-const lcff = (data, i) => { const p = lcffParts(data, i); return p.perAda + p.charter + p.transport + p.tiig; };
 
 /** Player's changes to the cost-of-living adjustment and base funding, as multipliers. */
 export function lcffRates(data, revenue) {
@@ -609,13 +612,16 @@ export function run(data, schools, state) {
 		if (line.kept_in === 'fund17') fund17 = [-d[0], -d[0] - d[1], -d[0] - d[1]];
 	}
 
-	// 2. Furlough days. A school day below 180 also costs the state's penalty.
+	// 2. Furlough days. A school day below 180 also costs the state's penalty, a share of
+	// formula funding at whatever rates the player set.
+	const rates = lcffRates(data, state.revenue);
+	const funded = (i) => { const p = lcffParts(data, i), r = rates[i]; return (p.perAda + p.charter) * r.cola * r.base + p.transport * r.cola + p.tiig; };
 	const certShare = U.certificated[1] / (U.certificated[1] + U.classified[1]);
 	const share = { all: 1, certificated: certShare, classified: 1 - certShare }[state.furlough.group];
 	const days = [state.furlough.days[0], state.furlough.days[1], state.furlough.days[1]];
 	const school = [state.furlough.school[0], state.furlough.school[1], state.furlough.school[1]].map((n, i) => Math.min(n, days[i], A.day_penalty.max_days));
 	push('furlough', 'pay', 'Furlough days', days.map((n, i) => A.furlough_day.value * (n * share - furloughBase[i])), { auth: 'bargaining' });
-	push('penalty', 'pay', 'State penalty for days below 180', school.map((n, i) => -n * A.day_penalty.rate * lcff(data, i)), { spending: false, auth: 'state' });
+	push('penalty', 'pay', 'State penalty for days below 180', school.map((n, i) => -n * A.day_penalty.rate * funded(i)), { spending: false, auth: 'state' });
 
 	// 3. Pay and health premiums
 	const B = A.benefit_rates;
@@ -651,7 +657,6 @@ export function run(data, schools, state) {
 	const S = A.enrollment_slides.values;
 	const reportPath = [E[0], E[1], E[2], (E[2] * S[3]) / S[2]]; // 2029-30: the slides' rate of decline
 	const path = state.enrollment === 'slides' ? S : reportPath;
-	const rates = lcffRates(data, state.revenue);
 	const ada = (d, share) => lcffFromAda(data, d, share, rates);
 	const att = A.attendance.planned / 100;
 	const fewer = path.map((v, i) => v - reportPath[i]);

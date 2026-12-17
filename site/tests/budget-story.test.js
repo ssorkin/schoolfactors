@@ -92,3 +92,15 @@ test('verdicts follow the reserve test', () => {
 	assert.equal(S.verdict(r([0, 0, 50]), 2), 'watch');
 	assert.equal(S.verdict(r([0, 0, 100]), 2), 'win');
 });
+
+test('unpaid days past two ask where they come from, and a shorter year pays the penalty', () => {
+	const base = { families: 'budget', cola0: 'district', layoffs0: 'plan', close0: 'none', cra: 'full' };
+	const two = S.trace(data, schools, { ...base, furlough: 'd2' });
+	assert.equal(two.at(-1).scene.id, 'premium');
+	const five = S.trace(data, schools, { ...base, furlough: 'd5' });
+	assert.equal(five.at(-1).scene.id, 'schooldays');
+	const [holidays, school] = five.at(-1).options.map((o) => B.run(data, schools, o.apply(five.at(-1).before)));
+	const lost = holidays.available[2] - school.available[2];
+	assert.ok(lost > 100 && lost < 125, `three school days cost ${lost}`);
+	assert.deepEqual(five.at(-1).options[1].apply(five.at(-1).before).furlough.school, [0, 3]);
+});

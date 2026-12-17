@@ -88,7 +88,7 @@
 		return {
 			kids, short: budget - kids, jobs, closed: closed.length,
 			moved: sum(closed.map((r) => r.moved)), left: sum(closed.map((r) => r.leavers)),
-			days: [state.furlough.days[0], state.furlough.days[1]][y] ?? 0,
+			days: [state.furlough.days[0], state.furlough.days[1]][y] ?? 0, school: state.furlough.school[y] ?? 0,
 			bigger: state.classSize.k3 > 0 && state.classSize.year <= y,
 			bank: result.available[y], year: FY[YEARS[y] - 1]
 		};
@@ -227,7 +227,7 @@
 					<li><span aria-hidden="true">🏦</span><span>The district ended {fall.year} with <b>{money(fall.bank)}</b> in the bank.</span></li>
 					<li><span aria-hidden="true">✂️</span><span>{fall.jobs >= 1 ? `About ${int(fall.jobs)} positions were cut for this school year.` : 'No positions were cut for this school year.'}</span></li>
 					<li><span aria-hidden="true">🏫</span><span>{#if fall.closed}{int(fall.closed)} schools didn't reopen. {int(fall.moved)} students started at a new school{fall.left >= 1 ? `, and about ${int(fall.left)} left the district` : ''}.{:else}Every school reopened.{/if}</span></li>
-					{#if fall.days}<li><span aria-hidden="true">📅</span><span>Every employee takes {fall.days} unpaid days this year.</span></li>{/if}
+					{#if fall.days}<li><span aria-hidden="true">📅</span><span>Every employee takes {fall.days} unpaid days this year.{fall.school ? ` The school year is ${180 - fall.school} days.` : ''}</span></li>{/if}
 					{#if fall.bigger}<li><span aria-hidden="true">🪑</span><span>Classes have two more students each.</span></li>{/if}
 				</ul>
 				<p>{y === 0 ? 'Next up: the unions.' : 'One budget left.'}</p>
@@ -265,6 +265,7 @@
 						<div><dt>Schools closed</dt><dd>{int(card.closed)}</dd></div>
 						<div><dt>Students moved</dt><dd>{int(card.moved)}</dd></div>
 						<div><dt>Unpaid days a year</dt><dd>{card.days}</dd></div>
+						{#if state.furlough.school[1]}<div><dt>School days a year</dt><dd>{180 - state.furlough.school[1]}</dd></div>{/if}
 						<div><dt>Class sizes</dt><dd>{card.bigger ? '+2' : 'same'}</dd></div>
 					</dl>
 					{#if card.counts.length}

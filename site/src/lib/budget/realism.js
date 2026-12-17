@@ -1,6 +1,6 @@
 // "Is the district's forecast realistic?" Each row tests one assumption in the official
 // projection. `apply` edits a state; the page measures the effect by running the engine.
-import { restrictedGap } from './engine.js';
+import { restrictedGap, schoolDaysLost } from './engine.js';
 import { money } from './format.js';
 
 const setPlan = (s, id, v) => (v ? (s.plan[id] = v) : delete s.plan[id]);
@@ -54,6 +54,13 @@ export function checks(data) {
 			src: [['slides', '21'], ['report', '12-13']],
 			on: (s) => s.furlough.days[1] === 0 && s.plan.health?.[1] === 0,
 			apply: (s, v) => { s.furlough.days = [s.furlough.days[0], v ? 0 : 5]; setPlan(s, 'health', v && [0, 0]); }
+		},
+		{
+			id: 'schooldays', lean: 'optimistic', title: 'Five furlough days cost no school days',
+			text: `The teachers' contract pays for ${A.teacher_work_year.paid_days} work days, and only ${A.teacher_work_year.pupil_free} of them are without students. The district hasn't said which days the furloughs would be. Past ${A.teacher_work_year.pupil_free} days, they either shorten the school year or come out of the ${A.teacher_work_year.paid_holidays} paid holidays and non-work days. A school year under 180 days costs ${(100 * A.day_penalty.rate).toFixed(2)}% of state formula funding per day, about ${money(A.day_penalty.rate * U.lcff[2])}, which is more than the ${money(A.furlough_day.value)} a furlough day saves. The switch counts every day past the first ${A.teacher_work_year.pupil_free} as a lost school day.`,
+			src: [['utla', '36 of the PDF'], ['ec46208', ''], ['slides', '21']],
+			on: (s) => s.furlough.days.every((d, i) => s.furlough.school[i] >= schoolDaysLost(data, d)),
+			apply: (s, v) => (s.furlough.school = s.furlough.days.map((d) => (v ? schoolDaysLost(data, d) : 0)))
 		},
 		{
 			id: 'cra', lean: 'optimistic', title: `Redevelopment money covers ${money(craLine[1])} of maintenance in 2027-28`,

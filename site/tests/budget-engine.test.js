@@ -581,3 +581,12 @@ test('a building another school uses is never counted as empty', () => {
 	assert.deepEqual(r.site, [0, 0, 0]);
 	assert.ok(!r.fte[2].custodians);
 });
+
+test('the school-day penalty grows with the cost-of-living increase', () => {
+	const at = (cola) => go((s) => { s.furlough.school = [0, 3]; s.revenue.cola = [cola, 0, 0]; }).effects.find((e) => e.id === 'penalty').d[1];
+	near(at(0), -3 * 0.0056 * data.baseline.unrestricted.lcff[2], 0.01, 'at the district rate');
+	assert.ok(at(4.58) < at(0) * 1.03, `${at(4.58)} vs ${at(0)}`);
+	assert.equal(B.schoolDaysLost(data, 2), 0);
+	assert.equal(B.schoolDaysLost(data, 5), 3);
+	assert.equal(B.schoolDaysLost(data, 10), 5);
+});
