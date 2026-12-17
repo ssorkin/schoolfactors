@@ -1,0 +1,19 @@
+id: lausd-budget-enrollment-paths
+dataset: lausd_budget
+years: [2027, 2028, 2029, 2030]
+kind: source-conflict
+title: LAUSD publishes three different enrollment paths for the same budget years
+description: >
+  The First Interim budget report projects 363,211 students in 2027-28 and 351,022 in
+  2028-29. The board slides for the same meeting show 355,941 and 340,280. The school-
+  by-school ECAST workbook totals 350,203 for 2027-28, a 4.3% drop in one year from
+  365,885 on Norm Day 2026.
+evidence: >
+  First Interim report p. 62; board presentation Tab 32, slide 23; ECAST position
+  simulator (sheets "ECAST Enroll" and "ND Enroll & FTEs"), summed over cost centers.
+  The three may differ in which programs they count, which the documents do not
+  reconcile.
+handling: >
+  The budget game starts from the report, because the official balances are built on it.
+  The slides path is a switch. Per-school figures use ECAST. No source is adjusted to
+  match another.

@@ -1,0 +1,18 @@
+id: lausd-budget-first-interim-inconsistencies
+dataset: lausd_budget
+years: [2027, 2028, 2029]
+kind: reporting-inconsistency
+title: LAUSD First Interim 2026-27 disagrees with itself on COLA, attendance, redevelopment funds and BSAP
+description: >
+  (1) The report lists a 1.04% LCFF COLA for 2026-27 in one table while its text cites
+  4.31%. (2) The plan counts on 93% attendance; the slides track to about 92.6%. (3) The
+  plan takes $299M of redevelopment money in 2027-28, but the slides show $228M on hand
+  plus $36M a year. (4) Remaining Black Student Achievement Plan savings are $50M for
+  one year in the September deck and $25M for two years in December.
+evidence: >
+  First Interim report pp. 11-17; board presentation Tab 32, slides 20-24; Sept 15, 2026
+  stabilization plan deck.
+handling: >
+  The budget game keeps the First Interim amounts, so an untouched game returns the
+  official balances. Attendance and redevelopment money can be switched to the slides'
+  figures. 2026-27 is not adjustable, so neither COLA figure is used.

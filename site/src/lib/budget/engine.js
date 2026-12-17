@@ -1,0 +1,512 @@
+// LAUSD budget engine. Pure functions: (data, schools, state) → result. No UI, no I/O.
+//
+// Everything is a change from the district's First Interim projection, in $ millions, for
+// three years: index 0 = 2027-28, 1 = 2028-29, 2 = 2029-30. With nothing touched the result
+// is the district's own published balances. 2026-27 is under way and is not adjustable.
+
+export const YEARS = [2028, 2029, 2030];
+export const FY = { 2027: '2026-27', 2028: '2027-28', 2029: '2028-29', 2030: '2029-30' };
+const zero = () => [0, 0, 0];
+const sum = (a) => a.reduce((x, y) => x + y, 0);
+const add = (a, b, k = 1) => a.map((v, i) => v + k * b[i]);
+
+export function newState(start = 'district') {
+	return {
+		start,
+		plan: {}, // line id → [amount 2027-28, amount 2028-29]; absent = district's amount
+		furlough: { days: start === 'none' ? [0, 0] : [0, 5], school: [0, 0], group: 'all' },
+		cuts: [], // {job, fund, scope: {type: 'district'|'region'|'school', key}, fte, year}
+		seniority: true,
+		attrition: 0, // % of positions a year left empty when someone leaves
+		classSize: { k3: 0, g46: 0, g68: 0, g912: 0, year: 0 },
+		pay: { raise: zero(), health: zero() }, // % beyond the district's projection
+		programs: { nonlabor: zero(), transport: zero(), bsap: zero() },
+		closures: [], // {id, year, mode: 'close'|'share', to: [[id, share]]}
+		sites: { leave: 0, custodians: 25, vacant: 25, moving: 0.5, busMiles: 2, busCost: 3000, lease: 0 },
+		revenue: {
+			cola: zero(), base: zero(), onetime: zero(), sped: zero(), fedLoss: zero(),
+			backfill: 100, parcel: 0
+		},
+		enrollment: 'report',
+		staffFollows: false,
+		attendance: 0, // points above/below the plan's 93%
+		stress: { contrib: null, gap: false },
+		notices: null // turn mode: [{job: fte} | null, …] caps layoffs by year
+	};
+}
+
+export const furloughBase = [0, 5, 5];
+
+/** Plan amount for [2027-28, 2028-29, 2029-30]. Recurring lines carry into 2029-30. */
+export function planAmounts(line, state) {
+	const district = [line.amounts[1], line.amounts[2]];
+	let v = state.plan[line.id];
+	if (!v) v = state.start === 'none' && line.kind === 'choice' ? [0, 0] : district;
+	return [v[0], v[1], line.recurs ? v[1] : 0];
+}
+const districtAmounts = (line) => [line.amounts[1], line.amounts[2], line.recurs ? line.amounts[2] : 0];
+
+/** First band containing n in [[lo, hi, fte], …]. */
+export function norm(table, n) {
+	if (n <= 0) return 0;
+	const b = table.find(([lo, hi]) => n >= lo && n <= hi) ?? table[table.length - 1];
+	return b[2];
+}
+const aides = (table, n) => (n <= 0 ? 0 : table.find(([hi]) => n <= hi)[1]);
+
+export function miles(a, b) {
+	const r = Math.PI / 180;
+	const h =
+		Math.sin(((b[0] - a[0]) * r) / 2) ** 2 +
+		Math.cos(a[0] * r) * Math.cos(b[0] * r) * Math.sin(((b[1] - a[1]) * r) / 2) ** 2;
+	return 7917.5 * Math.asin(Math.sqrt(h));
+}
+
+/** The receiver enrolls students in grades that cover most of the closing school's students. */
+export function serves(s, t) {
+	const all = sum(s.grades);
+	if (!all) return s.level === t.level;
+	return sum(s.grades.map((n, g) => (t.grades[g] > 0 ? n : 0))) / all >= 0.7;
+}
+
+/** Nearest open schools of the same level, those with room first. */
+export function receivers(school, schools, closing = new Set(), extra = {}, limit = 6) {
+	return schools
+		.filter((t) => t.id !== school.id && !closing.has(t.id) && !t.special && serves(school, t))
+		.map((t) => {
+			const students = t.enr28 + (extra[t.id] ?? 0);
+			const free = t.cap ? t.cap[1] - students : null;
+			return { id: t.id, name: t.name, miles: miles(school.ll, t.ll), free, fits: free != null && free >= school.enr28 };
+		})
+		.sort((a, b) => a.miles - b.miles)
+		.slice(0, 25)
+		.sort((a, b) => b.fits - a.fits || a.miles - b.miles)
+		.slice(0, limit);
+}
+
+/** Close every school matching a rule, nearest-room receiver first; returns closures. */
+export function closuresByRule(schools, rule) {
+	const pick = schools
+		.filter(
+			(s) =>
+				!s.special &&
+				(rule.charters || !s.charter) &&
+				(rule.level === 'all' || s.level === rule.level) &&
+				(rule.region === 'all' || s.region === rule.region) &&
+				s.cap &&
+				(100 * s.enr28) / s.cap[1] <= rule.maxFull &&
+				s.enr28 <= rule.maxStudents &&
+				!(rule.skipHighNeed && s.quintile && s.quintile <= 2)
+		)
+		.sort((a, b) => a.enr28 / a.cap[1] - b.enr28 / b.cap[1]);
+	const closing = new Set();
+	const used = new Set();
+	const extra = {};
+	const out = [];
+	for (const s of pick) {
+		if (out.length >= rule.limit) break;
+		if (used.has(s.id)) continue; // already taking students from another closure
+		const r = receivers(s, schools, closing, extra).find((c) => c.fits && c.miles <= rule.maxMiles);
+		if (!r) continue;
+		closing.add(s.id);
+		used.add(r.id);
+		extra[r.id] = (extra[r.id] ?? 0) + s.enr28;
+		out.push({ id: s.id, year: rule.year, mode: 'close', to: [[r.id, 1]] });
+	}
+	return out;
+}
+
+function staffNorms(data, s, n) {
+	const sec = s.level !== 'e';
+	const N = data.norms;
+	return {
+		administrators: norm(sec ? N.admin_secondary : N.admin_elementary, n),
+		clerical: norm(s.level === 'e' ? N.clerical_elementary : s.level === 'm' ? N.clerical_middle : N.clerical_high, n),
+		counseling: sec ? norm(s.level === 'm' ? N.counselor_middle : N.counselor_high, n) : 0,
+		other_classified: aides(sec ? data.aide_norms.secondary : data.aide_norms.elementary, n)
+	};
+}
+
+export function costPerPosition(data, job, fund, seniority) {
+	if (job === 'central') return data.assumptions.central_position.savings / data.assumptions.central_position.positions;
+	const f = data.jobs[job].funds[fund];
+	if (!f) return 0;
+	if (job === 'teachers') return (f.avg_cost * (seniority ? data.teacher_steps.steps[0].ratio : 1)) / 1e6;
+	const entry = data.jobs[job].entry_cost;
+	return (seniority && entry ? Math.min(entry, f.avg_cost) : f.avg_cost) / 1e6;
+}
+
+/** Cost of the next `n` teachers in layoff order, after `before` are already gone, as a
+ * multiple of the average teacher. Layoffs reach higher-paid steps as they get deeper. */
+export function layoffRatio(data, before, n) {
+	const total = sum(Object.values(data.jobs.teachers.funds).map((f) => f.fte));
+	const a = Math.min(1, before / total), b = Math.min(1, (before + n) / total);
+	if (b <= a) return data.teacher_steps.steps[0].ratio;
+	let lo = 0, area = 0;
+	for (const s of data.teacher_steps.steps) {
+		area += Math.max(0, Math.min(b, lo + s.share) - Math.max(a, lo)) * s.ratio;
+		lo += s.share;
+	}
+	return area / (b - a);
+}
+
+/** LCFF change ($M by year) from a change in attendance (students a day, 2026-27…2029-30).
+ * Non-charter funding uses the average of the three prior years, which is the greatest of
+ * the three legal options while enrollment falls; affiliated charters use the current year. */
+export function lcffFromAda(data, dAda, charterShare = charterShareOf(data)) {
+	return YEARS.map((_, i) => {
+		const lag = [i, i - 1, i - 2].reduce((t, j) => t + (j >= 0 ? dAda[j] : 0), 0) / 3;
+		return (rate(data, i) * ((1 - charterShare) * lag + charterShare * dAda[i + 1])) / 1e6;
+	});
+}
+export const charterShareOf = () => 36106 / (335517 + 36106); // report p. 62, 2026-27
+const lcff = (data, i) => data.baseline.unrestricted.lcff[Math.min(i + 1, 2)];
+const rate = (data, i) => (lcff(data, i) * 1e6) / data.assumptions.funded_ada.values[Math.min(i + 1, 2)];
+
+export function closureEffects(data, schools, state) {
+	const byId = new Map(schools.map((s) => [s.id, s]));
+	const set = state.sites;
+	const seats = sum(schools.map((s) => (s.cap ? s.cap[1] : 0)));
+	const closing = new Map(state.closures.map((c) => [c.id, c]));
+	const problems = [];
+	const rows = [];
+	const out = {
+		staff: zero(), site: zero(), moving: zero(), bus: zero(), lease: zero(), leaverAda: zero(), leaverStaff: zero(),
+		fte: YEARS.map(() => ({})), rows, problems, moved: zero(), after: new Map(), leavers: zero()
+	};
+	if (!state.closures.length) return out;
+	const perSeat = data.assumptions.utilities.value / seats;
+	const att = data.assumptions.attendance.planned / 100;
+	const gain = YEARS.map(() => new Map()); // receiver id → added students, by year
+	for (const c of state.closures) {
+		const s = byId.get(c.id);
+		if (!s) continue;
+		const to = c.to.filter(([id]) => byId.has(id) && id !== c.id);
+		const bad = !to.length ? 'has no receiving school' : to.some(([id]) => closing.has(id)) ? 'sends students to a school that is also closing' : null;
+		if (bad) {
+			problems.push({ id: c.id, text: `${s.name} ${bad}. It is not counted until fixed.` });
+			continue;
+		}
+		const shares = sum(to.map(([, w]) => w)) || 1;
+		const y = YEARS.indexOf(c.year);
+		const leavers = c.mode === 'share' ? 0 : (s.enr28 * set.leave) / 100;
+		const moved = s.enr28 - leavers;
+		const dist = sum(to.map(([id, w]) => (w / shares) * miles(s.ll, byId.get(id).ll)));
+		const busRiders = sum(to.map(([id, w]) => (miles(s.ll, byId.get(id).ll) > set.busMiles ? (w / shares) * moved : 0)));
+		const fte = {};
+		let staff = 0;
+		const put = (job, n) => {
+			fte[job] = n;
+			staff += n * costPerPosition(data, job, 'gf_unres', state.seniority);
+		};
+		put('custodians', (s.staff.custodians?.[0] ?? 0) * (1 - set.custodians / 100));
+		if (c.mode !== 'share') {
+			put('health', Math.min(1, s.staff.health?.[0] ?? 0));
+			put('librarian', Math.min(1, s.staff.librarian?.[0] ?? 0));
+		}
+		const site = s.cap ? perSeat * s.cap[1] * (1 - (set.lease > 0 ? 0 : set.vacant) / 100) : 0;
+		const row = { id: s.id, name: s.name, year: c.year, mode: c.mode, students: s.enr28, moved, leavers, miles: dist, fte, staff, site, to: to.map(([id, w]) => [id, w / shares]), noCap: !s.cap };
+		rows.push(row);
+		for (let i = y; i < 3; i++) {
+			out.site[i] += site;
+			out.lease[i] += set.lease;
+			out.bus[i] -= (busRiders * set.busCost) / 1e6;
+			out.moved[i] += moved;
+			out.leavers[i] += leavers;
+			out.leaverAda[i] -= leavers * att;
+			if (state.staffFollows) out.leaverStaff[i] += (leavers * data.teaching.cost_per_student) / 1e6;
+			if (c.mode !== 'share') for (const [id, w] of row.to) gain[i].set(id, (gain[i].get(id) ?? 0) + moved * w);
+		}
+		out.moving[y] -= set.moving;
+	}
+	// Staff set by enrollment tables: what the closed schools had, less what receivers gain.
+	for (let i = 0; i < 3; i++) {
+		const open = rows.filter((r) => YEARS.indexOf(r.year) <= i);
+		for (const r of open) {
+			for (const [job, n] of Object.entries(r.fte)) out.fte[i][job] = (out.fte[i][job] ?? 0) + n;
+			out.staff[i] += r.staff;
+		}
+		const change = { administrators: 0, clerical: 0, counseling: 0, other_classified: 0 };
+		for (const r of open) {
+			if (r.mode === 'share') continue;
+			const s = byId.get(r.id);
+			const n = staffNorms(data, s, s.enr28);
+			for (const j of Object.keys(change)) {
+				const have = s.staff[j]?.[0] ?? 0;
+				// aide positions are part-time: scale the table by this school's own FTE
+				change[j] += j === 'other_classified' ? have : Math.min(n[j], have);
+			}
+		}
+		for (const [id, g] of gain[i]) {
+			const t = byId.get(id);
+			const a = staffNorms(data, t, t.enr28);
+			const b = staffNorms(data, t, t.enr28 + g);
+			for (const j of Object.keys(change)) {
+				const scale = j === 'other_classified' ? (t.staff[j]?.[0] ?? 0) / (a[j] || 1) : 1;
+				change[j] -= (b[j] - a[j]) * scale;
+			}
+			if (i === 2) out.after.set(id, { students: t.enr28 + g, cap: t.cap?.[1] ?? null, added: g });
+		}
+		for (const [j, n] of Object.entries(change)) {
+			out.fte[i][j] = (out.fte[i][j] ?? 0) + n;
+			out.staff[i] += n * costPerPosition(data, j, 'gf_unres', state.seniority);
+		}
+	}
+	return out;
+}
+
+/** Positions available to cut: [fte] for one cut's scope, before other cuts. */
+export function pool(data, schools, cut) {
+	if (cut.job === 'central') {
+		const left = data.assumptions.central_budget.value - 140; // less the plan's 2027-28 cuts
+		return left / costPerPosition(data, 'central');
+	}
+	if (cut.scope.type === 'school') return schools.find((s) => s.id === cut.scope.key)?.staff[cut.job]?.[0] ?? 0;
+	const f = data.jobs[cut.job]?.funds[cut.fund];
+	if (!f) return 0;
+	return cut.scope.type === 'region' ? f.regions[cut.scope.key] : f.fte;
+}
+
+function cutEffects(data, schools, state, closures) {
+	const d = zero();
+	const fte = YEARS.map(() => ({}));
+	const layoffs = zero();
+	const list = [];
+	const used = {};
+	const attritionLeft = {};
+	let teachersOut = 0; // laid off so far, all funds: layoffs run down one seniority list
+	const noticeLeft = (state.notices ?? []).map((n) => (n ? { ...n } : null));
+	const bands = state.classSize;
+	const cuts = [...state.cuts];
+	for (const b of ['k3', 'g46', 'g68', 'g912']) {
+		if (bands[b] > 0)
+			cuts.push({
+				job: 'teachers', fund: 'gf_unres', scope: { type: 'district' }, band: b, year: YEARS[bands.year],
+				fte: data.teaching.bands[b] * (bands[b] / (data.class_size[b] + bands[b]))
+			});
+	}
+	for (const c of cuts.sort((a, b) => a.year - b.year)) {
+		const y = YEARS.indexOf(c.year);
+		const key = `${c.job}:${c.fund}`;
+		const closed = c.fund === 'gf_unres' ? (closures.fte[2][c.job] ?? 0) : 0;
+		const all = pool(data, schools, { ...c, scope: { type: 'district' } });
+		let n = Math.min(c.fte, pool(data, schools, c), Math.max(0, all - closed - (used[key] ?? 0)));
+		used[key] = (used[key] ?? 0) + n;
+		// attrition first: jobs left empty need no notice and save the average cost
+		attritionLeft[key] ??= { y: -1, n: 0 };
+		const a = attritionLeft[key];
+		while (a.y < y) {
+			a.y++;
+			a.n += (all * state.attrition) / 100;
+		}
+		const quiet = Math.min(n, a.n);
+		a.n -= quiet;
+		let laid = n - quiet;
+		let blocked = 0;
+		const cap = noticeLeft[y];
+		if (cap) {
+			const ok = Math.min(laid, cap[c.job] ?? 0);
+			cap[c.job] = (cap[c.job] ?? 0) - ok;
+			blocked = laid - ok;
+			laid = ok;
+		}
+		const counts = c.fund !== 'title1';
+		const price = c.job === 'teachers' && state.seniority
+			? costPerPosition(data, c.job, c.fund, false) * layoffRatio(data, teachersOut, laid)
+			: costPerPosition(data, c.job, c.fund, state.seniority);
+		if (c.job === 'teachers') teachersOut += laid;
+		const saved = counts
+			? quiet * costPerPosition(data, c.job, c.fund, false) + laid * price
+			: 0;
+		for (let i = y; i < 3; i++) {
+			d[i] += saved;
+			fte[i][c.job] = (fte[i][c.job] ?? 0) + quiet + laid;
+		}
+		layoffs[y] += laid;
+		list.push({ ...c, applied: quiet + laid, laid, quiet, blocked, capped: c.fte - n > 0.05, saved });
+	}
+	return { d, fte, layoffs, list };
+}
+
+export function run(data, schools, state) {
+	const A = data.assumptions;
+	const U = data.baseline.unrestricted;
+	const effects = [];
+	let fund17 = zero();
+	const push = (id, group, label, d, o = {}) => {
+		if (d.some((v) => Math.abs(v) > 1e-9)) effects.push({ id, group, label, d, spending: o.spending ?? true, oneTime: !!o.oneTime, auth: o.auth ?? 'board' });
+	};
+
+	// 1. The district's own plan lines
+	for (const line of data.plan) {
+		if (line.id === 'furlough') continue;
+		let now = planAmounts(line, state);
+		if (line.id === 'consolidation' && state.closures.length && !state.plan.consolidation) now = zero();
+		const d = add(now, districtAmounts(line), -1);
+		push(`plan:${line.id}`, 'plan', line.label, d, {
+			spending: !['fund17', 'state_budget', 'attendance93', 'opeb_withdraw', 'federal_release', 'earmarks', 'carryover'].includes(line.id),
+			oneTime: !line.recurs, auth: line.auth
+		});
+		if (line.kept_in === 'fund17') fund17 = [-d[0], -d[0] - d[1], -d[0] - d[1]];
+	}
+
+	// 2. Furlough days. A school day below 180 also costs the state's penalty.
+	const certShare = U.certificated[1] / (U.certificated[1] + U.classified[1]);
+	const share = { all: 1, certificated: certShare, classified: 1 - certShare }[state.furlough.group];
+	const days = [state.furlough.days[0], state.furlough.days[1], state.furlough.days[1]];
+	const school = [state.furlough.school[0], state.furlough.school[1], state.furlough.school[1]].map((n, i) => Math.min(n, days[i], A.day_penalty.max_days));
+	push('furlough', 'pay', 'Furlough days', days.map((n, i) => A.furlough_day.value * (n * share - furloughBase[i])), { auth: 'bargaining' });
+	push('penalty', 'pay', 'State penalty for days below 180', school.map((n, i) => -n * A.day_penalty.rate * lcff(data, i)), { spending: false, auth: 'state' });
+
+	// 3. Pay and health premiums
+	const B = A.benefit_rates;
+	const payroll = [0, 1, 2].map((i) => {
+		const k = Math.min(i + 1, 2);
+		return U.certificated[k] * (1 + B.certificated / 100) + U.classified[k] * (1 + B.classified / 100);
+	});
+	let level = 1;
+	push('raise', 'pay', 'Raises beyond the projection', state.pay.raise.map((p, i) => {
+		level *= 1 + p / 100;
+		return -(level - 1) * payroll[i];
+	}), { auth: 'bargaining' });
+	const covered = sum(Object.values(data.jobs).map((j) => (j.funds.gf_unres?.fte ?? 0) + (j.funds.sped?.fte ?? 0)));
+	push('premium', 'pay', 'Extra employee share of premiums', state.pay.health.map((p) => (p / 100) * covered * B.health_per_fte / 1e6), { auth: 'bargaining' });
+
+	// 4. Programs
+	push('nonlabor', 'programs', 'More central contracts and supplies cuts', [...state.programs.nonlabor]);
+	push('transport', 'programs', 'Transportation', [...state.programs.transport]);
+	push('bsapmore', 'programs', 'Remaining Black Student Achievement Plan', [...state.programs.bsap], { auth: 'layoff' });
+
+	// 5. Closures, then position cuts from what remains
+	const closures = closureEffects(data, schools, state);
+	push('close:staff', 'closures', 'Closures: site positions, net of receivers', closures.staff, { auth: 'layoff' });
+	push('close:site', 'closures', 'Closures: utilities', closures.site);
+	push('close:lease', 'closures', 'Closures: lease income', closures.lease, { spending: false });
+	push('close:bus', 'closures', 'Closures: added transportation', closures.bus);
+	push('close:moving', 'closures', 'Closures: moving costs', closures.moving, { oneTime: true });
+	const cuts = cutEffects(data, schools, state, closures);
+	push('cuts', 'layoffs', 'Position cuts', cuts.d, { auth: 'layoff' });
+
+	// 6. Enrollment and attendance, through the three-year average
+	const E = A.enrollment_report.values;
+	const S = A.enrollment_slides.values;
+	const reportPath = [E[0], E[1], E[2], (E[2] * S[3]) / S[2]]; // 2029-30: the slides' rate of decline
+	const path = state.enrollment === 'slides' ? S : reportPath;
+	const att = A.attendance.planned / 100;
+	const fewer = path.map((v, i) => v - reportPath[i]);
+	push('enroll', 'forecast', 'Enrollment follows the slides', lcffFromAda(data, fewer.map((v) => v * att)), { spending: false, auth: 'none' });
+	if (state.staffFollows) push('enroll:staff', 'forecast', 'Fewer teachers for fewer students', fewer.slice(1).map((v) => (-v * data.teaching.cost_per_student) / 1e6), { auth: 'layoff' });
+	push('attendance', 'forecast', 'Attendance rate', lcffFromAda(data, path.map((v) => (v * state.attendance) / 100)), { spending: false, auth: 'none' });
+	push('close:lcff', 'closures', 'Closures: funding lost with students who leave', lcffFromAda(data, [0, ...closures.leaverAda]), { spending: false, auth: 'none' });
+	push('close:leaverstaff', 'closures', 'Closures: fewer teachers for students who leave', closures.leaverStaff, { auth: 'layoff' });
+
+	// 7. Revenue what-ifs
+	const R = state.revenue;
+	const base = [...A.cola.values, A.cola.values[1]]; // 2029-30 assumption is not published
+	let ratio = 1;
+	push('cola', 'revenue', 'Cost-of-living adjustment', R.cola.map((p, i) => {
+		ratio *= (1 + (base[i] + p) / 100) / (1 + base[i] / 100);
+		return (ratio - 1) * lcff(data, i);
+	}), { spending: false, auth: 'state' });
+	let lift = 1;
+	push('base', 'revenue', 'Increase to base funding', R.base.map((p, i) => {
+		lift *= 1 + p / 100;
+		return (lift - 1) * lcff(data, i) * ratio;
+	}), { spending: false, auth: 'state' });
+	push('onetime', 'revenue', 'One-time state money', [...R.onetime], { spending: false, oneTime: true, auth: 'state' });
+	push('sped', 'revenue', 'Special education rate', R.sped.map((p, i) => ((p / 100) * A.sped_rate.values[Math.min(i, 1)] * A.funded_ada.values[Math.min(i + 1, 2)]) / 1e6), { spending: false, auth: 'state' });
+	push('federal', 'revenue', 'Replacing lost federal money', R.fedLoss.map((p, i) => -(p / 100) * (R.backfill / 100) * data.baseline.restricted.revenue_federal[Math.min(i + 1, 2)]), { auth: 'state' });
+	push('parcel', 'revenue', 'Parcel tax', [0, 1, 1].map((on) => (on * R.parcel * A.parcel_tax.yield) / A.parcel_tax.cents), { spending: false, auth: 'voters' });
+
+	// 8. Forecast check: growth in transfers to restricted programs. Two readings of the same
+	// risk, so the larger applies, not the sum.
+	const gapAmt = restrictedGap(data).unexplained;
+	const gap = state.stress.gap ? [gapAmt, gapAmt, gapAmt] : zero();
+	let grow = zero();
+	if (state.stress.contrib != null) {
+		const g = 1 + state.stress.contrib / 100;
+		const c = U.contributions.map((v) => -v);
+		grow = [c[0] * g - c[1], c[0] * g * g - c[2], c[0] * g * g - c[2]];
+	}
+	push('contrib', 'forecast', 'Special education and other transfers', grow.map((v, i) => -(state.stress.contrib == null ? gap[i] : Math.max(v, gap[i]))), { auth: 'none' });
+
+	// Balances and the legal test
+	const inYear = effects.reduce((t, e) => add(t, e.d), zero());
+	const start = [U.unassigned[1], U.unassigned[2], data.baseline.next_year.unassigned];
+	let c = 0;
+	const change = inYear.map((v) => (c += v));
+	const unassigned = [U.unassigned[0], ...start.map((v, i) => v + change[i])];
+	const spend = effects.filter((e) => e.spending).reduce((t, e) => add(t, e.d, -1), zero());
+	const std = data.baseline.standard;
+	const standard = [std[0], std[1] + spend[0] / 100, std[2] + spend[1] / 100, std[2] + spend[2] / 100];
+	const reserve = [...U.reserve, U.reserve[2]];
+	const f17 = [data.baseline.fund17[0], ...fund17];
+	const available = unassigned.map((v, i) => v + reserve[i] + f17[i]);
+	const pass = available.map((v, i) => v >= standard[i]);
+	const official = [...U.unassigned, data.baseline.next_year.unassigned];
+	const oneTime = sum(effects.filter((e) => e.oneTime).map((e) => sum(e.d)));
+	return {
+		effects, inYear, change, unassigned, official, available, standard, pass, closures, cuts, oneTime,
+		annual2030: unassigned[3] - unassigned[2],
+		cert: certify(pass, 0), certNext: certify(pass, 1)
+	};
+}
+
+/** Positive / Qualified / Negative for the budget year at index i and the two after it. */
+export function certify(pass, i) {
+	if (pass[i] === false || pass[i + 1] === false) return 'Negative';
+	if (pass[i + 2] === false) return 'Qualified';
+	return 'Positive';
+}
+
+/** How much of the 2027-28 drop in restricted spending is matched by revenue ending. */
+export function restrictedGap(data) {
+	const r = data.baseline.restricted;
+	const drop = (a) => a[0] - a[1];
+	const spending = drop(r.expenditure_total);
+	const ending = drop(r.revenue_federal) + drop(r.revenue_state) + drop(r.revenue_local);
+	return { spending, ending, unexplained: spending - ending };
+}
+
+/** Share of students who could leave before a closure stops saving money, in a steady year. */
+export function breakEven(data, schools, state, closure) {
+	const one = { ...state, closures: [{ ...closure, year: 2028 }], sites: { ...state.sites, leave: 0 } };
+	const e = closureEffects(data, schools, one);
+	if (!e.rows.length) return null;
+	const annual = e.staff[2] + e.site[2] + e.bus[2] + e.lease[2];
+	const perStudent = ((data.assumptions.attendance.planned / 100) * rate(data, 1) - (state.staffFollows ? data.teaching.cost_per_student : 0)) / 1e6;
+	return { annual, pct: (100 * annual) / (e.rows[0].students * perStudent) };
+}
+
+/** Notices needed in year index y for the cuts now planned, with a cushion in percent. */
+export function noticesFor(data, schools, state, y, cushion = 0) {
+	const r = run(data, schools, { ...state, notices: null });
+	const out = {};
+	for (const c of r.cuts.list) if (c.year === YEARS[y]) out[c.job] = (out[c.job] ?? 0) + c.laid * (1 + cushion / 100);
+	return out;
+}
+export const augustWindow = (data, state, y) => [...data.assumptions.cola.values, data.assumptions.cola.values[1]][y] + state.revenue.cola[y] + state.revenue.base[y] < 2;
+
+// Shareable state: only what differs from a fresh start, URL-safe.
+export function encode(state) {
+	const base = newState(state.start);
+	const diff = { start: state.start };
+	for (const k of Object.keys(base)) if (JSON.stringify(state[k]) !== JSON.stringify(base[k])) diff[k] = state[k];
+	const bytes = new TextEncoder().encode(JSON.stringify(diff));
+	return btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+export function decode(text) {
+	try {
+		const raw = atob(text.replace(/-/g, '+').replace(/_/g, '/'));
+		const diff = JSON.parse(new TextDecoder().decode(Uint8Array.from(raw, (c) => c.charCodeAt(0))));
+		const base = newState(diff.start === 'none' ? 'none' : 'district');
+		for (const k of Object.keys(base)) {
+			if (!(k in diff) || k === 'start') continue;
+			const same = Array.isArray(base[k]) === Array.isArray(diff[k]) && (base[k] === null || typeof base[k] === typeof diff[k]);
+			if (same) base[k] = base[k] && typeof base[k] === 'object' && !Array.isArray(base[k]) ? { ...base[k], ...diff[k] } : diff[k];
+		}
+		return base;
+	} catch {
+		return null;
+	}
+}

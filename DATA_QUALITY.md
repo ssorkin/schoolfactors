@@ -1,6 +1,6 @@
 # Data Quality Report
 
-Generated 2026-08-24 by `sf check`. This report is a first-class artifact of the pipeline: problems in the source data are surfaced here and in `known_issues/`, never silently patched.
+Generated 2026-12-16 by `sf check`. This report is a first-class artifact of the pipeline: problems in the source data are surfaced here and in `known_issues/`, never silently patched.
 
 ## Known issues (documented registry)
 
@@ -44,6 +44,14 @@ Originally observed in district 70953 (Sonoma Valley Unified), where fluency sub
 
 **Handling:** Never use 2015 subgroup-level students_enrolled. Subgroup denominators for 2015 must come from students_tested / students_with_scores, or the series starts at 2016.
 
+### Direct-funded charters carry their own name in District Name, not the CDS-prefix district
+
+*definition-note, affects caaspp 2015, 2016, 2017, 2018, 2019, 2021, 2022, 2023, 2024, 2025* — id `caaspp-charter-lea-district-name`
+
+CAASPP entity files treat direct-funded charter schools as their own LEA, so their school rows carry the charter's name in the District Name column ("KIPP Promesa Prep", not "Los Angeles Unified") even though the CDS district segment identifies the authorizing district (e.g. 19-64733 = Los Angeles Unified, which prefixes ~220 direct-funded charters per year). A smaller set of charters listed under an authorizer's CDS prefix shows the same pattern (e.g. Long Valley Charter under Ravendale-Termo Elementary), and SBE-authorized charters have their own "SBE - ..." pseudo-district rows.
+
+**Handling:** The site export (analysis/export.py, _names) replaces a school row's district name with the district-office row's name at its CDS prefix, matching how every rollup on the site folds charters into their CDS-prefix district; rows whose prefix district never appears in CAASPP keep the LEA name. Analyses reading caaspp_entities directly must not treat District Name as the CDS-prefix district's name.
+
 ### Male + Female no longer partitions All Students from 2021
 
 *definition-note, affects caaspp 2021, 2022, 2023, 2024, 2025* — id `caaspp-gender-nonbinary-2021`
@@ -75,6 +83,30 @@ The statewide enrollment-flow model classifies a school as virtual when the CDE 
 The statewide enrollment-flow model sites schools and draws maps with one set of district polygons - TIGERweb's ACS-2024 school-district layers - while ACS residence attributes are keyed by as-of-vintage geoids. Districts that reorganized during 2009-2024 (unifications, consolidations, boundary transfers) therefore have residence rows in early vintages with no matching current polygon, and their territory's seats are attributed to the successor district's area for every vintage. Early-vintage series for affected areas mix predecessor and successor geography; the model's per-vintage closure absorbs the mismatch as a small residual rather than hiding it.
 
 **Handling:** v1 accepts the mismatch: series rows exist only where the as-of-vintage geoid matches a current polygon; uncovered areas show no estimate (never zero) and their seats are absorbed by their county's pool. Coverage is reported per vintage in the DQ report. Documented in analysis/enrollment_flow_model.md ("boundary vintage" section) and on the site methodology page. A future version could carry per-vintage TIGER boundaries and a predecessor/successor crosswalk.
+
+### LAUSD school capacity differs by 250,000 seats between two sources
+
+*source-conflict, affects lausd_budget 2022, 2026* — id `lausd-budget-capacity-measures`
+
+The per-school operating-capacity file (2022) totals about 469,000 seats. FCMAT (Sept 2026) calculates 718,475 seats from the district's construction loading standards and reports 481 of 738 host schools at or below 60% of capacity; the per-school file puts 118 campuses there.
+
+**Handling:** The budget game uses the per-school file, the only one with a number for each campus. It is the more cautious of the two about free seats. The method page states both.
+
+### LAUSD publishes three different enrollment paths for the same budget years
+
+*source-conflict, affects lausd_budget 2027, 2028, 2029, 2030* — id `lausd-budget-enrollment-paths`
+
+The First Interim budget report projects 363,211 students in 2027-28 and 351,022 in 2028-29. The board slides for the same meeting show 355,941 and 340,280. The school- by-school ECAST workbook totals 350,203 for 2027-28, a 4.3% drop in one year from 365,885 on Norm Day 2026.
+
+**Handling:** The budget game starts from the report, because the official balances are built on it. The slides path is a switch. Per-school figures use ECAST. No source is adjusted to match another.
+
+### LAUSD First Interim 2026-27 disagrees with itself on COLA, attendance, redevelopment funds and BSAP
+
+*reporting-inconsistency, affects lausd_budget 2027, 2028, 2029* — id `lausd-budget-first-interim-inconsistencies`
+
+(1) The report lists a 1.04% LCFF COLA for 2026-27 in one table while its text cites 4.31%. (2) The plan counts on 93% attendance; the slides track to about 92.6%. (3) The plan takes $299M of redevelopment money in 2027-28, but the slides show $228M on hand plus $36M a year. (4) Remaining Black Student Achievement Plan savings are $50M for one year in the September deck and $25M for two years in December.
+
+**Handling:** The budget game keeps the First Interim amounts, so an untouched game returns the official balances. Attendance and redevelopment money can be switched to the slides' figures. 2026-27 is not adjustable, so neither COLA figure is used.
 
 ### One MP25 attendance-area key (E 11017) resolves to no school
 
@@ -115,7 +147,7 @@ The enrollment-flow model joins census school-district geography to CDE district
 
 ESSA PPE splits each school's per-pupil figure into school-site and allocated central-office dollars, but each district chooses its own allocation method, and some changed methods mid-series. Berkeley Unified is a clear case: its 2019-20 through 2021-22 filings allocate $30k-$49k/pupil of "central" costs to Berkeley High (central federal alone reaches $30k/pupil in 2021-22 — several times the school-site total and far beyond any plausible spending), then from 2022-23 the same school's central allocation drops to a sane $0.3k-$15k/pupil. The inflated years pass the totals-reporter screen because the LEA's median stays under $100k/pupil. Statewide, roughly 4% of school rows in every file year carry central allocations more than twice their school-site spending — some legitimately (small schools in central-heavy districts), so a blanket screen would discard real data.
 
-**Handling:** Not screened beyond the existing totals-reporter and implausible-value rules — a reliable detector for "allocation convention changed" that does not also discard legitimate central-heavy schools has not been designed yet. The spending history shown on entity pages is CDE's published figures after the documented normalizations, and the site copy notes that year-to-year level shifts can reflect filing conventions rather than actual spending changes. Candidate improvement: flag LEA-years whose median central-to-school-site ratio departs by more than ~3x from that LEA's own cross-year median.
+**Handling:** Not screened beyond the existing totals-reporter and implausible-value rules — a reliable detector for "allocation convention changed" that does not also discard legitimate central-heavy schools has not been designed yet. The spending history shown on entity pages is CDE's published figures after the documented normalizations, and the site copy notes that year-to-year level shifts can reflect filing conventions rather than actual spending changes. Since then, ppe-lea-disagrees-with-current-expense adds a district-level cross-check against CDE's Current Expense per ADA that catches the cases large enough to move the district total: Sacramento City and Riverside Unified's 2.8-4.2x years and Berkeley Unified's 2018-19 through 2021-22 filings are dropped. Inflation confined to a school too small to move its district's rollup outside the 1.5x band still passes.
 
 ### Some LEAs filed implausibly low ESSA PPE — state/local dollars missing
 
@@ -124,6 +156,14 @@ ESSA PPE splits each school's per-pupil figure into school-site and allocated ce
 Nine LEAs (93 school rows, ~66,000 students) filed 2024-25 ESSA per-pupil expenditures with a median total under $5,000/pupil — below the LCFF base grant alone, and impossible as a real total. Mt. Diablo Unified is the largest clear case: every one of its 50 schools reports near-zero state/local dollars (max $487/pupil district-wide, central $0), leaving only stray federal amounts — e.g. Mt. Diablo High at $1,084/pupil. Prior years show the filing decayed: Mt. Diablo High totaled roughly $27k/pupil through 2022-23, then $2.7k in 2023-24 and $1.1k in 2024-25. Sweetwater Union High ($4,038 median across 29 schools) is the other large affected LEA. A further 108 individual school rows fall under $5,000 inside otherwise-normal LEAs.
 
 **Handling:** Named transform in analysis/export.py alongside the totals-reporter normalization: an LEA whose median reported value is under $5,000/pupil is treated as a broken filing and ALL of its rows are dropped (a broken LEA's individually-plausible rows are not trusted either). Independently, any row under $5,000/pupil after normalization is dropped. (The upper bound is $500,000: legitimately expensive tiny SpEd/court/community-day programs reach $150k-$400k per pupil and are kept.) Affected schools and districts show no per-pupil spending rather than a wrong number; no substitution from prior years is attempted.
+
+### Some district LEAs' ESSA per-pupil filings contradict CDE's own district spending figure
+
+*reporting-inconsistency, affects ppe 2019, 2020, 2021, 2022, 2023, 2024, 2025* — id `ppe-lea-disagrees-with-current-expense`
+
+CDE publishes two spending series that should broadly agree: the school-level ESSA per-pupil expenditure file (school-site plus allocated central costs, per student membership) and the district-level Current Expense of Education per ADA (Form CEA / EDP 365). Rolling each district's own ESSA school rows up (dollars = per-pupil x membership, summed, re-divided) and dividing by its current expense per ADA gives a ratio with median 0.92-1.01 and an interquartile range of roughly 0.88-1.06 in every year 2018-19 through 2024-25 — the two agree for most districts. A tail of 60-77 district LEAs per year (roughly 5-11% of students) falls outside a factor of 1.5 either way, and inspection shows filing errors rather than real spending differences. Burbank Unified is the motivating case: its 2024-25 filing reports $387/pupil of allocated central costs at every school (central federal $0), so every school and the district roll up to $8-9k/pupil, while CDE's current expense file puts the district at $16,445 per ADA ($220M over 13,386 ADA). The same district's 2019-20 filing carried central costs that were not per-pupil (district rollup $74k/pupil vs $11.6k per ADA), 2020-21 double-counted ($21.7k vs $11.6k), and 2022-23 and 2023-24 charged each school the entire district central budget divided by that school's own enrollment (central state/local x membership is ~$65M and ~$96M at every regular school), which the totals-reporter screen then mangled. Only 2018-19 and 2021-22 agree with the district figure. Other large LEAs in the tail include West Contra Costa Unified (ratio 0.34-0.60 every year), San Francisco Unified (0.44-0.57), Sweetwater Union High (0.50 in 2023-24), Stockton Unified (0.59-0.66 in the last two years), and the central-allocation inflations already noted in ppe-central-allocation-conventions (Sacramento City Unified 2.8-4.2x, Riverside Unified 2.9-3.8x).
+
+**Handling:** Named transform in analysis/export.py (normalize_ppe_year): after the totals-reporter and broken-LEA normalizations, each district LEA's own school rows are rolled up by membership and compared with that district's current expense per ADA for the same year; an LEA outside [1/1.5, 1.5] is treated as an inconsistent filing and ALL of its rows for that year are dropped (its individually plausible school-site figures are not trusted either, since the missing or inflated component is the central allocation that every school shares). Affected schools and districts show no per-pupil spending for that year rather than a wrong number; no substitution from the current-expense series or from other years is attempted, because the site metric is the ESSA total per membership and the two series differ in scope. Charter LEAs have no current-expense figure and are not checked. The district/county rollups remain subject to the 70%-of-enrollment coverage gate, so a district whose own schools are dropped does not get a rollup built from co-located charters alone.
 
 ### Some LEAs file total dollars, not per-pupil amounts, in the ESSA PPE file
 
@@ -181,24 +221,24 @@ CAASPP student group 31 uses CDE's socioeconomically-disadvantaged (SED) definit
   - Yolo County Office of Education (cds 5710579…): parent=48 vs children 47
 - 🔴 **2022** gender (male 3 + female 4 = all students): 4 district(s) violate the identity by more than 2%
   - Humboldt County Office of Education (cds 1210124…): parent=62 vs children 59
-  - Monte Rio Union Elementary (cds 4970813…): parent=40 vs children 39
-  - Napa County Office of Education (cds 2810280…): parent=42 vs children 41
   - Imperial County Office of Education (cds 1310132…): parent=49 vs children 48
+  - Napa County Office of Education (cds 2810280…): parent=42 vs children 41
+  - Monte Rio Union Elementary (cds 4970813…): parent=40 vs children 39
 - 🔴 **2023** gender (male 3 + female 4 = all students): 5 district(s) violate the identity by more than 2%
   - West Sonoma County Union High (cds 4970607…): parent=419 vs children 409
   - Sebastopol Union Elementary (cds 4970938…): parent=293 vs children 286
   - Humboldt County Office of Education (cds 1210124…): parent=73 vs children 71
-  - Dunsmuir Elementary (cds 4770243…): parent=46 vs children 45
   - Peninsula Union (cds 1262984…): parent=38 vs children 37
+  - Dunsmuir Elementary (cds 4770243…): parent=46 vs children 45
 - 🔴 **2024** gender (male 3 + female 4 = all students): 2 district(s) violate the identity by more than 2%
   - SBE - Latitude 37.8 High (cds 0177180…): parent=93 vs children 91
   - SBE - Olive Grove Charter - Santa Barbar (cds 4277222…): parent=36 vs children 35
 - 🔴 **2025** gender (male 3 + female 4 = all students): 5 district(s) violate the identity by more than 2%
-  - Leggett Valley Unified (cds 2375218…): parent=68 vs children 65
   - Contra Costa County Office of Education (cds 0710074…): parent=90 vs children 87
+  - Leggett Valley Unified (cds 2375218…): parent=68 vs children 65
   - SBE - Altus Schools East County (cds 3777099…): parent=76 vs children 74
-  - Monte Rio Union Elementary (cds 4970813…): parent=44 vs children 43
   - SBE - Olive Grove Charter - Santa Barbar (cds 4277222…): parent=46 vs children 45
+  - Monte Rio Union Elementary (cds 4970813…): parent=44 vs children 43
 ### enrollment_popest
 
 - 🟡 **2020** county 021: ACS children 5,440 vs popest 5,558 (+2.2%) — investigate control drift
@@ -223,6 +263,9 @@ CAASPP student group 31 uses CDE's socioeconomically-disadvantaged (SED) definit
 - 🟡 **2022** 19 schools report in 2021 and 2023 but not 2022 (closures/reopenings, code changes, or reporting gaps)
 - 🟡 **2023** 41 schools report in 2022 and 2024 but not 2023 (closures/reopenings, code changes, or reporting gaps)
 - 🟡 **2024** 17 schools report in 2023 and 2025 but not 2024 (closures/reopenings, code changes, or reporting gaps)
+### lausd_budget
+
+- 🟡 **2028** ECAST forecasts 350,203 students, -4.3% from 365,885 on Norm Day (known_issues/lausd-budget-enrollment-paths.yaml)
 ### suppression
 
 - 🟡 **2015** 100.0% of 11,418 school-level All-Students ELA rows have suppressed scores
@@ -310,6 +353,15 @@ CAASPP student group 31 uses CDE's socioeconomically-disadvantaged (SED) definit
 - ℹ️ **2026** UNSITED (import-only pool): 2,152 students (0.04%)
 - ℹ️ **2026** admin: 5,231,539 students (91.28%)
 - ℹ️ **2026** pip: 497,569 students (8.68%)
+### lausd_budget
+
+- ℹ️ **2024** SACS special education transfer $957,117,331, +0 from FCMAT risk analysis, table 3
+- ℹ️ **2025** SACS special education transfer $1,156,681,427, +0 from FCMAT risk analysis, table 3
+- ℹ️ **2025** SACS unrestricted ending balance $3,568,205,326, -0 from 2025-26 unaudited actuals, July 1 balance
+- ℹ️ **2025** SACS restricted ending balance $889,657,276, +0 from 2025-26 unaudited actuals, July 1 balance
+- ℹ️ **2027** 1,218 School Budget Summary pages; 0 do not add up to their printed totals
+- ℹ️ **2027** SENI school allocations add to $600,999,998, -2 from the printed total
+- ℹ️ **2028** SENI school allocations add to $79,999,998, -2 from the printed total
 ### lausd_resolution
 
 - ℹ️ 985 MP25 polygons; 0 P_KEY/segment mismatches

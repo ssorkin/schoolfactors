@@ -1,0 +1,128 @@
+{
+  "j901112.exe": {
+    "dataset": "j90",
+    "filename": "j901112.exe",
+    "url": "https://www.cde.ca.gov/ds/fd/cs/",
+    "sha256": "d1a5da884090a49609756a04a9bf6b962ad0952b931a25838390c460546c17e3",
+    "size": 1310720,
+    "downloaded_at": "2026-12-17T03:21:31+00:00",
+    "note": "saved by hand from a browser; linked from this page"
+  },
+  "j901213.exe": {
+    "dataset": "j90",
+    "filename": "j901213.exe",
+    "url": "https://www.cde.ca.gov/ds/fd/cs/",
+    "sha256": "1b05dfc0034d50bfc1cdbcece8c12664abc2bf6c46b6414b6d2c8e6b9e2d944d",
+    "size": 1507328,
+    "downloaded_at": "2026-12-17T03:21:31+00:00",
+    "note": "saved by hand from a browser; linked from this page"
+  },
+  "j901314.exe": {
+    "dataset": "j90",
+    "filename": "j901314.exe",
+    "url": "https://www.cde.ca.gov/ds/fd/cs/",
+    "sha256": "bcfdc89734b04aec5af3946e6331dd67e43499f3a5ee6810480bf9be65d1ff30",
+    "size": 1270784,
+    "downloaded_at": "2026-12-17T03:21:31+00:00",
+    "note": "saved by hand from a browser; linked from this page"
+  },
+  "j901415.exe": {
+    "dataset": "j90",
+    "filename": "j901415.exe",
+    "url": "https://www.cde.ca.gov/ds/fd/cs/",
+    "sha256": "2ab423620519dfb97186296124d7d0b6db22706aba96458668620073bb6aa3d4",
+    "size": 1694720,
+    "downloaded_at": "2026-12-17T03:21:31+00:00",
+    "note": "saved by hand from a browser; linked from this page"
+  },
+  "j901516.exe": {
+    "dataset": "j90",
+    "filename": "j901516.exe",
+    "url": "https://www.cde.ca.gov/ds/fd/cs/",
+    "sha256": "a045d8d8da8d1ff4c9b659eb2c50b024f01dde8ecc28f8ab25ace3881bb1f221",
+    "size": 3670528,
+    "downloaded_at": "2026-12-17T03:21:31+00:00",
+    "note": "saved by hand from a browser; linked from this page"
+  },
+  "j901617.exe": {
+    "dataset": "j90",
+    "filename": "j901617.exe",
+    "url": "https://www.cde.ca.gov/ds/fd/cs/",
+    "sha256": "2e0a2287735807a18bdc9321027967beeb1af1c00a0f10fa49fe061543b5380e",
+    "size": 3652608,
+    "downloaded_at": "2026-12-17T03:21:31+00:00",
+    "note": "saved by hand from a browser; linked from this page"
+  },
+  "j901718.exe": {
+    "dataset": "j90",
+    "filename": "j901718.exe",
+    "url": "https://www.cde.ca.gov/ds/fd/cs/",
+    "sha256": "bbae8ecc454ff23386202a276745a220fda41db1070d52defbfc215fe1f54cfb",
+    "size": 3041280,
+    "downloaded_at": "2026-12-17T03:21:31+00:00",
+    "note": "saved by hand from a browser; linked from this page"
+  },
+  "j901819.exe": {
+    "dataset": "j90",
+    "filename": "j901819.exe",
+    "url": "https://www.cde.ca.gov/ds/fd/cs/",
+    "sha256": "bb7a2fc086e2647be28da438d22c8d0a6eed6591ac955bde0072e78989dc609a",
+    "size": 3165696,
+    "downloaded_at": "2026-12-17T03:21:31+00:00",
+    "note": "saved by hand from a browser; linked from this page"
+  },
+  "j901920.exe": {
+    "dataset": "j90",
+    "filename": "j901920.exe",
+    "url": "https://www.cde.ca.gov/ds/fd/cs/",
+    "sha256": "a8fcc2e1e6ad4144ff7e3c7d22723a007545e3ba8dceeaf4219affd2b38885fa",
+    "size": 6603776,
+    "downloaded_at": "2026-12-17T03:21:31+00:00",
+    "note": "saved by hand from a browser; linked from this page"
+  },
+  "j902021.exe": {
+    "dataset": "j90",
+    "filename": "j902021.exe",
+    "url": "https://www.cde.ca.gov/ds/fd/cs/",
+    "sha256": "c876af15d9b5f1a0674ccfdcdd2bb4d8da87bb44b43135b87f16090980d274ad",
+    "size": 1940992,
+    "downloaded_at": "2026-12-17T03:21:31+00:00",
+    "note": "saved by hand from a browser; linked from this page"
+  },
+  "j902122.exe": {
+    "dataset": "j90",
+    "filename": "j902122.exe",
+    "url": "https://www.cde.ca.gov/ds/fd/cs/",
+    "sha256": "3b21e9890e09e20b93ad93884a9dfe3728170b74fafff4db716a1ca9dd517b44",
+    "size": 3892736,
+    "downloaded_at": "2026-12-17T03:21:31+00:00",
+    "note": "saved by hand from a browser; linked from this page"
+  },
+  "j902223.exe": {
+    "dataset": "j90",
+    "filename": "j902223.exe",
+    "url": "https://www.cde.ca.gov/ds/fd/cs/",
+    "sha256": "3b7fb72f0294ee61e6e3f57439383e9c8c87e986c7bda4868204a0c0088917d8",
+    "size": 4092928,
+    "downloaded_at": "2026-12-17T03:21:31+00:00",
+    "note": "saved by hand from a browser; linked from this page"
+  },
+  "j902324.exe": {
+    "dataset": "j90",
+    "filename": "j902324.exe",
+    "url": "https://www.cde.ca.gov/ds/fd/cs/",
+    "sha256": "c7eb835b4da485b16c9c71437f000d94e014f15d0327a3e5123be0f00dd3762f",
+    "size": 2266624,
+    "downloaded_at": "2026-12-17T03:21:31+00:00",
+    "note": "saved by hand from a browser; linked from this page"
+  },
+  "j902425.exe": {
+    "dataset": "j90",
+    "filename": "j902425.exe",
+    "url": "https://www.cde.ca.gov/ds/fd/cs/",
+    "sha256": "60b9b85b97ea1e2c66c0b5d22231b912f82dfab4155c1919e49c290ed2770b71",
+    "size": 2242560,
+    "downloaded_at": "2026-12-17T03:21:31+00:00",
+    "note": "saved by hand from a browser; linked from this page"
+  }
+}

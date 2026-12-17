@@ -6,7 +6,8 @@
     { path: '/lausd/map', label: 'Map & boundaries' },
     { path: '/lausd/funding', label: 'Funding' },
     { path: '/lausd/enrollment', label: 'Enrollment' },
-    { path: '/lausd/demographics', label: 'Demographics' }
+    { path: '/lausd/demographics', label: 'Demographics' },
+    { path: '/lausd/budget', label: 'Budget game' }
   ];
 
   let path = $derived(page.url.pathname.replace(/\/$/, '') || '/lausd');
@@ -14,7 +15,7 @@
 
 <nav aria-label="LAUSD story sections">
   {#each TABS as t}
-    <a href={t.path} class:active={path === t.path} aria-current={path === t.path ? 'page' : undefined}>
+    <a href={t.path} class:active={path === t.path || (t.path === '/lausd/budget' && path.startsWith(t.path))} aria-current={path === t.path ? 'page' : undefined}>
       {t.label}
     </a>
   {/each}

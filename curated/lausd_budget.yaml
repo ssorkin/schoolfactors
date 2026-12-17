@@ -1,0 +1,198 @@
+# LAUSD First Interim 2026-27 baseline and plan, transcribed from the sources named below.
+# Dollars are millions. Years are spring years: 2028 = fiscal year 2027-28.
+# `page` is the page number printed on the document (report) or the slide number (deck).
+# label: reported = printed in the source; derived = arithmetic on reported figures.
+sources:
+  report:
+    title: 2026-27 First Interim Financial Report and multiyear projections (Dec 15, 2026)
+    url: https://lausd.legistar.com/View.ashx?M=F&ID=16198198&GUID=830DD914-0D27-4C84-95AB-00CCB590890B
+  slides:
+    title: First Interim board presentation, Tab 32 (Dec 15, 2026)
+    url: https://boe.lausd.org/home/showpublisheddocument/2644/639328388195000000
+  sept:
+    title: 2025-26 Unaudited Actuals and stabilization plan presentation (Sept 15, 2026)
+    url: https://media.edlio.net/4e6ffa79/f461ca30/ad0ee9c5/03b50d05754340fea6fcf3c27389e7aa
+  june:
+    title: 2026-27 budget and LCAP presentation (June 16, 2026)
+    url: https://media.edlio.net/4e6ffa79/6d62e6f9/f4efac9e/5c58cdfaf0154e968961434d06fbf690
+  may:
+    title: Fiscal stabilization plan presentation (May 2026)
+    url: https://media.edlio.net/4e6ffa79/744e9d2e/c567ea81/3a514b46e63d4bc2a2d8a47caf6b128c
+  adopted:
+    title: 2025-26 adopted budget
+    url: https://media.edlio.net/1473a772/12671bc3/561e9810/9a7b29503cb94cb09be6d73c609cc6e1
+  jan:
+    title: Fiscal update (Jan 20, 2026)
+    url: https://media.edlio.net/4e6ffa79/e83f16be/c60ce36f/0d6adfb903ac4d96a7b296a4be952fb6
+  fcmat:
+    title: FCMAT fiscal health risk analysis (Sept 2026)
+    url: https://media.edlio.net/4e6ffa79/f461ca30/ad0ee9c5/64f92a90e589480ea7376f4bd937a528
+  lao:
+    title: LAO 2027-28 fiscal outlook (Nov 18, 2026)
+    url: https://lao.ca.gov/reports/2026/5214/2027-28-Fiscal-Outlook-111826.pdf
+  school_budgets:
+    title: 2026-27 School Budget Summaries, four regional files (Feb 2026)
+    url: https://schoolfiscalservices.lausd.org/apps/pages/20262027BD-3
+  budget_dev:
+    title: 2027-28 budget development resources (ECAST, norm tables, rate sheet, benefit rates)
+    url: https://schoolfiscalservices.lausd.org/apps/pages/20272028BD
+  sacs:
+    title: CDE district finance actuals, SACS unaudited actuals (2011-12 to 2024-25)
+    url: https://www.cde.ca.gov/ds/fd/fd/
+  j90:
+    title: CDE certificated salary data, J-90 (LAUSD teachers by salary step, 2024-25)
+    url: https://www.cde.ca.gov/ds/fd/cs/
+  pearman:
+    title: Pearman, fiscal consequences of school closures in California (2026)
+    url: https://www.gettingdowntofacts.com/
+  ec46208:
+    title: Education Code 46208 (180-day minimum and penalty)
+    url: https://california.public.law/codes/education_code_section_46208
+  ec41329:
+    title: Education Code 41329 (closure review for districts in state receivership or loans)
+    url: https://california.public.law/codes/education_code_section_41329
+  ec44955:
+    title: Education Code 44955 (layoff order and final notice)
+    url: https://california.public.law/codes/education_code_section_44955
+  ec44949:
+    title: Education Code 44949 (March 15 notice)
+    url: https://california.public.law/codes/education_code_section_44949
+  ec44955_5:
+    title: Education Code 44955.5 (August layoff window)
+    url: https://california.public.law/codes/education_code_section_44955.5
+  ec42131:
+    title: Education Code 42131 (positive, qualified, negative certification)
+    url: https://california.public.law/codes/education_code_section_42131
+  ec17462:
+    title: Education Code 17462 (use of proceeds from surplus property)
+    url: https://california.public.law/codes/education_code_section_17462
+  measure_ee:
+    title: LAUSD Measure EE parcel tax, June 2019
+    url: https://news.ballotpedia.org/2019/06/05/los-angeles-unified-school-district-measure-ee-parcel-tax-fails/
+
+baseline:
+  source: report
+  page: "57-61"
+  years: [2027, 2028, 2029]
+  unrestricted:
+    lcff: [6552.68660804, 6542.48580601, 6512.77257331]
+    federal: [1.38891684, 1.823089, 1.877781]
+    other_state: [157.99738739, 148.794449, 155.9360233]
+    other_local: [306.07084158, 239.22078324, 222.72053924]
+    transfers_in: [129.414641, 527.63, 30.0]
+    other_sources: [7.018235, 1.707274, 1.707274]
+    contributions: [-1898.66318326, -1879.451508, -1952.456771]
+    total_revenue: [5255.91344659, 5582.20989325, 4972.55741985]
+    certificated: [2888.00123385, 2723.74976522, 2645.53174428]
+    classified: [1046.3958743, 1037.83392395, 1029.17098464]
+    benefits: [1905.51153769, 1907.791295, 1949.03350894]
+    books: [126.06794856, 285.87096571, 260.84234966]
+    services: [683.31505756, 597.75503003, 612.37085466]
+    capital: [34.67791478, 75.07004521, 79.18943968]
+    other_outgo: [8.11013307, 7.553474, 7.553474]
+    indirect: [-326.09505068, -210.51225392, -283.46858905]
+    transfers_out: [64.682775, 74.676567, 99.136381]
+    other_adjustments: [0, -649.9, -624.2]
+    total_expenditure: [6430.66742413, 5849.8888122, 5775.16014781]
+    beginning: 2532.91798338
+    nonspendable: [43.37849357, 43.37849357, 43.37849357]
+    committed: [88.339731, 102.190098, 161.699478]
+    assigned: [264.985388, 120.54688299, 124.31728499]
+    reserve: [118.4, 106.45, 104.45]
+    unassigned: [843.06039327, 717.91961233, -145.96289763]
+  restricted:
+    revenue_total: [5149.6, 4474.6, 4503.3]
+    revenue_federal: [714.6, 706.9, 679.1]
+    revenue_state: [2384.2, 1789.5, 1773.0]
+    revenue_local: [117.4, 64.0, 64.0]
+    expenditure_total: [5346.0, 4616.1, 4571.2]
+    salaries: [2433.8, 1871.3, 1806.6]
+    benefits: [1499.8, 1455.4, 1463.4]
+  general_fund_expenditure: [11776.6983065, 10465.98417967, 10346.33775156]
+  standard: [117.77, 104.66, 103.46]
+  fund17: [497.63, 0, 0]
+  available: [1459.09, 824.37, -41.51]
+  next_year:   # 2029-30: the district published this balance and nothing else
+    source: slides
+    page: "14"
+    unassigned: -1302
+
+assumptions:
+  cola: {values: [3.30, 3.09], source: report, page: "16-17"}
+  funded_ada: {values: [365078.30, 353220.96, 341589.78], source: report, page: "14-17"}
+  p2_ada: {values: [344341.42, 336494.67, 325174.18], source: report, page: "14-17"}
+  enrollment_report: {values: [371623, 363211, 351022], source: report, page: "62", note: norm and affiliated charter enrollment; 2026-27 is the actual count on slide 23}
+  enrollment_slides: {values: [371623, 355941, 340280, 325307], source: slides, page: "23"}
+  attendance: {planned: 93.0, tracking: 92.6, source: slides, page: "24"}
+  furlough_day: {value: 25, source: slides, page: "21"}
+  enrollment_1pct: {value: 60, source: adopted, page: "PDF p. 46"}
+  utilities: {value: 159.7, source: report, page: "15"}
+  sped_rate: {values: [1384.22, 1426.99], source: report, page: "14"}
+  benefit_rates: {certificated: 22.41, classified: 36.31, health_per_fte: 21752, source: budget_dev, page: Financial Guide No. 1 and report p. 15}
+  central_position: {positions: 400, savings: 73.5, source: slides, page: "18"}
+  central_budget: {value: 345.64, source: may, page: "9"}   # 2025-26 budget
+  central_nonlabor_left: {value: 115, source: slides, page: "19"}
+  transportation: {value: 248.79, source: may, page: "9"}   # 2025-26 budget
+  bsap_left: {value: 100, source: report, page: "11-12"}
+  day_penalty: {rate: 0.0056, max_days: 5, source: ec46208, page: subd. (c)}
+  parcel_tax: {cents: 16, yield: 500, yes_pct: 45.68, source: measure_ee, page: web page}
+  lao_cola: {value: 7.88, share_funded: 0.75, source: lao, page: "PDF p. 13"}
+  closure_study: {per_pupil: 440, source: pearman, page: "PDF p. 2"}
+  capacity: {seats: 718475, students: 353065, host_schools: 738, under_60: 481, source: fcmat, page: "PDF p. 11-12"}
+
+# cap = the most the game lets a line save in a year; absent = the district's own amount.
+# kind: choice = the board or bargaining can change it; outcome = already law, or a result
+# the district expects rather than a decision. recurs = carried into 2029-30 by the game.
+plan_source: {source: report, page: "11-12", status_source: slides, status_page: "20-21"}
+plan:
+  - {id: fund17, fsp: 1, label: Move the Fund 17 reserve into the General Fund, amounts: [50, 498, 0], status: Achieved, recurs: false, kind: choice, auth: board, kept_in: fund17}
+  - {id: carryover, fsp: 1, label: Sweep unspent school and SENI carryover, amounts: [360, 194, 0], status: Achieved, recurs: false, kind: choice, auth: board}
+  - {id: seni1, fsp: 1, label: SENI cut adopted in 2025, amounts: [99, 200, 200], status: Achieved, recurs: true, kind: choice, auth: board}
+  - {id: earmarks, fsp: 1, label: Release earmarked balances, amounts: [53, 0, 0], status: Achieved, recurs: false, kind: choice, auth: board}
+  - {id: central1, fsp: 1, label: Central office cuts adopted in 2025, amounts: [164, 164, 164], status: Exceeded target, recurs: true, kind: choice, auth: board}
+  - {id: state_budget, fsp: 2, label: Revenue from the enacted state budget, amounts: [583, 167, 168], status: Achieved, recurs: true, kind: outcome, auth: state}
+  - {id: attendance93, fsp: 2, label: Attendance reaches 93%, amounts: [0, 21, 41], status: Tracking to about 92.6%, recurs: true, kind: outcome, auth: none}
+  - {id: opeb_withdraw, fsp: 2, label: Withdraw from the retiree health trust, amounts: [47, 47, 47], status: In progress, recurs: true, kind: choice, auth: board, cap: 94}
+  - {id: central_nonlabor, fsp: 2, label: "Central office: contracts and supplies", amounts: [51, 70, 70], status: Partially achieved, recurs: true, kind: choice, auth: board}
+  - {id: central_positions, fsp: 2, label: "Central office: positions", amounts: [0, 70, 70], status: Achieved, recurs: true, kind: choice, auth: layoff}
+  - {id: opeb_zero, fsp: 2, label: Skip retiree health trust contributions, amounts: [111, 113, 113], status: Achieved, recurs: true, kind: choice, auth: board}
+  - {id: federal_release, fsp: 2, label: Release the federal-uncertainty reserve, amounts: [0, 46, 0], status: In progress, recurs: false, kind: choice, auth: board}
+  - {id: seni2, fsp: 2, label: SENI cut adopted in 2026, amounts: [0, 400, 500], status: Achieved, recurs: true, kind: choice, auth: layoff, cap: 500}
+  - {id: bsap, fsp: 2, label: Black Student Achievement Plan cut, amounts: [0, 25, 25], status: Achieved, recurs: true, kind: choice, auth: layoff}
+  - {id: heet, fsp: 2, label: HEET program cut, amounts: [0, 10, 10], status: Achieved, recurs: true, kind: choice, auth: layoff}
+  - {id: charter_grant, fsp: 2, label: Affiliated charter block grant cut, amounts: [0, 10, 10], status: Achieved, recurs: true, kind: choice, auth: layoff}
+  - {id: norm, fsp: 2, label: Norm position cuts, amounts: [0, 25, 25], status: Achieved, recurs: true, kind: choice, auth: layoff}
+  - {id: furlough, fsp: 2, label: Furlough days, amounts: [0, 0, 125], status: Not agreed; 2027-28 share removed, recurs: true, kind: choice, auth: bargaining}
+  - {id: health, fsp: 2, label: Employee share of health premiums, amounts: [0, 0, 100], status: Not agreed; 2027-28 share removed, recurs: true, kind: choice, auth: bargaining, cap: 200}
+  - {id: police, fsp: 2, label: School police central budget, amounts: [4, 7, 7], status: Achieved, recurs: true, kind: choice, auth: layoff}
+  - {id: metro, fsp: 2, label: End the MetroGoPass partnership, amounts: [0, 2, 2], status: In progress, recurs: true, kind: choice, auth: board}
+  - {id: consolidation, fsp: 2, label: School consolidation, amounts: [0, 0, 30], status: "Two earlier lines ($30M a year) were removed", recurs: true, kind: choice, auth: board}
+  - {id: elop, fsp: 2, label: Use restricted after-school (ELOP) money, amounts: [0, 50, 50], status: New, recurs: true, kind: choice, auth: board, cap: 100}
+  - {id: cra, fsp: 2, label: Use redevelopment (CRA) money for maintenance, amounts: [0, 299, 45], status: New; needs a board resolution, recurs: true, kind: choice, auth: board}
+plan_totals: {fsp2: [796, 1362, 1438]}   # printed totals; lines round
+
+cra_funds: {on_hand: 228, per_year: 36, source: slides, page: "22"}
+sped_contribution: {y2024: 957.1, y2026: 1490, source: fcmat, page: "PDF p. 12"}
+fall_changes:
+  source: slides
+  page: "9-10"
+  unrestricted: {revenue: [5529, 5256], expenditure: [6463, 6431], ending: [1573, 1358]}
+  restricted: {revenue: [4571, 5150], expenditure: [4781, 5346], ending: [267, 452]}
+
+# Unrestricted/unassigned balance, each forecast as published. `plan` marks which
+# stabilization plan the forecast counts on; forecasts with different plans are not
+# like for like.
+track_record:
+  - {date: 2025-06, name: 2025-26 adopted budget, plan: FSP 1, source: jan, page: "7", values: {2026: 1450, 2027: 15, 2028: -1594}}
+  - {date: 2025-12, name: 2025-26 First Interim, plan: FSP 1 updated, source: jan, page: "7", values: {2026: 1447, 2027: 715, 2028: 10}}
+  - {date: 2026-06, name: 2026-27 adopted budget, plan: FSP 1 and 2, source: slides, page: "14", values: {2027: 1052, 2028: 760, 2029: 64}}
+  - {date: 2026-09, name: 2025-26 actuals, plan: FSP 1 and 2, source: slides, page: "14", values: {2026: 1606, 2027: 986, 2028: 728, 2029: 5, 2030: -1004}}
+  - {date: 2026-12, name: 2026-27 First Interim, plan: FSP 1 and 2, source: slides, page: "14", values: {2027: 843, 2028: 718, 2029: -146, 2030: -1302}}
+
+# Starting class-size averages (2027-28 Class Size Table, predominantly Hispanic, Black,
+# Asian and other non-Anglo (PHBAO) schools, academic classes)
+class_size: {k3: 22, g46: 25, g68: 25, g912: 28.75, source: budget_dev, page: Class Size Table}
+# Campus and supervision aides by enrollment (staffing bulletins, 2027-28): upper bound → positions
+aide_norms:
+  elementary: [[200, 2], [400, 2], [600, 3], [99999, 3]]
+  secondary: [[300, 3], [500, 3], [700, 3], [1000, 4], [1300, 5], [1600, 6], [99999, 7]]

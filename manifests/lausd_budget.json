@@ -1,0 +1,416 @@
+{
+  "Attachment A - 2026-27 First Interim Financial Report and MYPs.pdf": {
+    "dataset": "lausd_budget",
+    "filename": "Attachment A - 2026-27 First Interim Financial Report and MYPs.pdf",
+    "url": "https://lausd.legistar.com/View.ashx?M=F&ID=16198198&GUID=830DD914-0D27-4C84-95AB-00CCB590890B",
+    "sha256": "b9de138f794c7d4647202002bb065e26fda7e0e2a332a700308258b7f8649c17",
+    "size": 27012965,
+    "downloaded_at": "2026-12-17T02:14:29+00:00",
+    "note": "saved by hand from a browser; host refuses scripts"
+  },
+  "Tab 32  BR 183 202627 First Interim Financial Report Presentation.pdf": {
+    "dataset": "lausd_budget",
+    "filename": "Tab 32  BR 183 202627 First Interim Financial Report Presentation.pdf",
+    "url": "https://boe.lausd.org/home/showpublisheddocument/2644/639328388195000000",
+    "sha256": "8847f2769102b981b5abeb2ef311d89d99d41257161aa9f37d26fce91bc0d176",
+    "size": 477974,
+    "downloaded_at": "2026-12-17T02:14:29+00:00",
+    "note": "saved by hand from a browser; host refuses scripts"
+  },
+  "abcs_of_norm.pdf": {
+    "dataset": "lausd_budget",
+    "filename": "abcs_of_norm.pdf",
+    "url": "https://media.edlio.net/23dda769/d6b28f87/6e7327c5/24d12fe87dc34967a0ce7a5b1a6cc7f0",
+    "sha256": "6dac3715781f5a64ab28394a8f8113d8f5f4901320fcabc948d6a398995bf615",
+    "size": 611821,
+    "downloaded_at": "2026-12-17T02:13:24+00:00",
+    "note": "linked from https://schoolfiscalservices.lausd.org/apps/pages/20262027BD-3"
+  },
+  "adopted_budget_2526.pdf": {
+    "dataset": "lausd_budget",
+    "filename": "adopted_budget_2526.pdf",
+    "url": "https://media.edlio.net/1473a772/12671bc3/561e9810/9a7b29503cb94cb09be6d73c609cc6e1",
+    "sha256": "cc56023fe15c502cea72d81d95cba507d31da3b68979087c9e69aef087ba36bf",
+    "size": 43833284,
+    "downloaded_at": "2026-12-17T02:14:13+00:00",
+    "note": "linked from https://finance.lausd.org/apps/pages/index.jsp?uREC_ID=4420572&type=d&pREC_ID=2721918"
+  },
+  "ap_norm_2728.pdf": {
+    "dataset": "lausd_budget",
+    "filename": "ap_norm_2728.pdf",
+    "url": "https://media.edlio.net/23dda769/a44a57b1/b3035446/bba23960fa0d4a2684446a5a7ebcc79c",
+    "sha256": "525a7c73d15563311eabbd50f501a36cbbca8f92ffc709d2dc3aef5897ac960f",
+    "size": 241844,
+    "downloaded_at": "2026-12-17T02:13:53+00:00",
+    "note": "linked from https://schoolfiscalservices.lausd.org/apps/pages/20272028BD"
+  },
+  "benefit_rates_2627.pdf": {
+    "dataset": "lausd_budget",
+    "filename": "benefit_rates_2627.pdf",
+    "url": "https://media.edlio.net/23dda769/60eb5fde/1fc8b47a/742e9cc700ca4a949fae2334ffda75fa",
+    "sha256": "2141957bb1f97ddcc494840c95d084b334977484b0083a59163191423cb76a94",
+    "size": 259902,
+    "downloaded_at": "2026-12-17T02:13:27+00:00",
+    "note": "linked from https://schoolfiscalservices.lausd.org/apps/pages/20262027BD-3"
+  },
+  "benefit_rates_2728.pdf": {
+    "dataset": "lausd_budget",
+    "filename": "benefit_rates_2728.pdf",
+    "url": "https://media.edlio.net/23dda769/d9b98f58/73635356/abf86597ec7444ff874e6ab44b00e4d4",
+    "sha256": "78eb31aeb6d68570ecd520174f2c2d2fddda0fb60bffc0348149b8c420ac3ffe",
+    "size": 283842,
+    "downloaded_at": "2026-12-17T02:13:48+00:00",
+    "note": "linked from https://schoolfiscalservices.lausd.org/apps/pages/20272028BD"
+  },
+  "budget_memo_2728.pdf": {
+    "dataset": "lausd_budget",
+    "filename": "budget_memo_2728.pdf",
+    "url": "https://media.edlio.net/23dda769/109c6dc5/5b9728da/40bb59d8a6884c7d80090b84cdc86405",
+    "sha256": "c360d1fbb3d6c9e509518c83f86fdeda52d877eda5abaace710a29d357f3d270",
+    "size": 426514,
+    "downloaded_at": "2026-12-17T02:13:52+00:00",
+    "note": "linked from https://schoolfiscalservices.lausd.org/apps/pages/20272028BD"
+  },
+  "campus_supervision_norm_2728.pdf": {
+    "dataset": "lausd_budget",
+    "filename": "campus_supervision_norm_2728.pdf",
+    "url": "https://media.edlio.net/23dda769/d9b98f58/db222e43/61a236482e744102843f5d90de72fc85",
+    "sha256": "c49ef3d113a88fd70f15fd74dca7753646005e3bbb93493d8fc923b1d770e88f",
+    "size": 189957,
+    "downloaded_at": "2026-12-17T02:13:55+00:00",
+    "note": "linked from https://schoolfiscalservices.lausd.org/apps/pages/20272028BD"
+  },
+  "class_size_2728.pdf": {
+    "dataset": "lausd_budget",
+    "filename": "class_size_2728.pdf",
+    "url": "https://media.edlio.net/23dda769/109c6dc5/5b9728da/3e29427adb0d4cfea46e3d6f5e3aeecb",
+    "sha256": "bb806d610d36f499ef6a847d0953adecc5aaebc3695d2b917ed37562012dc444",
+    "size": 187680,
+    "downloaded_at": "2026-12-17T02:13:45+00:00",
+    "note": "linked from https://schoolfiscalservices.lausd.org/apps/pages/20272028BD"
+  },
+  "deck_budget_june2026.pdf": {
+    "dataset": "lausd_budget",
+    "filename": "deck_budget_june2026.pdf",
+    "url": "https://media.edlio.net/4e6ffa79/6d62e6f9/f4efac9e/5c58cdfaf0154e968961434d06fbf690",
+    "sha256": "7c612eab9dcb65cc84e4b6e4bde976caee130a30a8ce8cf2843050d0c80473a2",
+    "size": 3256858,
+    "downloaded_at": "2026-12-17T02:14:20+00:00",
+    "note": "linked from https://boe.lausd.org/"
+  },
+  "deck_first_interim_2526.pdf": {
+    "dataset": "lausd_budget",
+    "filename": "deck_first_interim_2526.pdf",
+    "url": "https://media.edlio.net/4e6ffa79/270fee4e/69d811df/007f8808dd624d4eb68dc8e70803585d",
+    "sha256": "07a7110c7ace4bfa870902f231d7cf3c292bf09b840716b81d2fa1fbb2417382",
+    "size": 668670,
+    "downloaded_at": "2026-12-17T02:14:15+00:00",
+    "note": "linked from https://boe.lausd.org/"
+  },
+  "deck_fiscal_update_jan2026.pdf": {
+    "dataset": "lausd_budget",
+    "filename": "deck_fiscal_update_jan2026.pdf",
+    "url": "https://media.edlio.net/4e6ffa79/e83f16be/c60ce36f/0d6adfb903ac4d96a7b296a4be952fb6",
+    "sha256": "90b744f016cb77dcc62651a55c3016320b05bc6c4be6d1751888b379713a8369",
+    "size": 248426,
+    "downloaded_at": "2026-12-17T02:14:17+00:00",
+    "note": "linked from https://boe.lausd.org/"
+  },
+  "deck_fsp_may2026.pdf": {
+    "dataset": "lausd_budget",
+    "filename": "deck_fsp_may2026.pdf",
+    "url": "https://media.edlio.net/4e6ffa79/744e9d2e/c567ea81/3a514b46e63d4bc2a2d8a47caf6b128c",
+    "sha256": "4aad1011781973e921c589aab410e7f0afee728ad85b9b28beb94a55700591a9",
+    "size": 252729,
+    "downloaded_at": "2026-12-17T02:14:18+00:00",
+    "note": "linked from https://boe.lausd.org/"
+  },
+  "deck_unaudited_actuals_sept2026.pdf": {
+    "dataset": "lausd_budget",
+    "filename": "deck_unaudited_actuals_sept2026.pdf",
+    "url": "https://media.edlio.net/4e6ffa79/f461ca30/ad0ee9c5/03b50d05754340fea6fcf3c27389e7aa",
+    "sha256": "e32ace7f3fca293d1171a308426f2476c919cb6744b8a637e463549896b6946e",
+    "size": 443578,
+    "downloaded_at": "2026-12-17T02:14:22+00:00",
+    "note": "linked from https://boe.lausd.org/"
+  },
+  "ecast_2728.xlsx": {
+    "dataset": "lausd_budget",
+    "filename": "ecast_2728.xlsx",
+    "url": "https://media.edlio.net/23dda769/d9b98f58/ee5ce838/cb70b3d8cda0499db4184b5a38a5468e",
+    "sha256": "7cc6c03324411e103f44cfb1546e5ea202973aa6a6a69b314a7dc953138849ae",
+    "size": 1232928,
+    "downloaded_at": "2026-12-17T02:13:34+00:00",
+    "note": "linked from https://schoolfiscalservices.lausd.org/apps/pages/20272028BD"
+  },
+  "fcmat_risk_analysis_sept2026.pdf": {
+    "dataset": "lausd_budget",
+    "filename": "fcmat_risk_analysis_sept2026.pdf",
+    "url": "https://media.edlio.net/4e6ffa79/f461ca30/ad0ee9c5/64f92a90e589480ea7376f4bd937a528",
+    "sha256": "68669eb95942cfb129ee00842d7118f01551bbeb3b8cb2d3babf8af41b937e09",
+    "size": 6657882,
+    "downloaded_at": "2026-12-17T02:14:24+00:00",
+    "note": "linked from https://boe.lausd.org/"
+  },
+  "first_interim_2526.pdf": {
+    "dataset": "lausd_budget",
+    "filename": "first_interim_2526.pdf",
+    "url": "https://media.edlio.net/1473a772/bd095439/dab20319/528668b181994a38b4799fd377e7a3b8",
+    "sha256": "f2e0334e0ca0d4e30a2b1967a052187087caf7e777cced491d7d86157d8fa855",
+    "size": 26133456,
+    "downloaded_at": "2026-12-17T02:14:11+00:00",
+    "note": "linked from https://finance.lausd.org/apps/pages/index.jsp?uREC_ID=4420572&type=d&pREC_ID=2721918"
+  },
+  "gfsp_manual_2728.pdf": {
+    "dataset": "lausd_budget",
+    "filename": "gfsp_manual_2728.pdf",
+    "url": "https://media.edlio.net/23dda769/005c1365/c9839323/10a2f34c28264ea3a56b35564764783b",
+    "sha256": "7527bfa2056a3f331a8cd27777f9b1ffdbe2cf29452afda22de1a070fde3cd4a",
+    "size": 1818595,
+    "downloaded_at": "2026-12-17T02:13:50+00:00",
+    "note": "linked from https://schoolfiscalservices.lausd.org/apps/pages/20272028BD"
+  },
+  "item_costs_2627.pdf": {
+    "dataset": "lausd_budget",
+    "filename": "item_costs_2627.pdf",
+    "url": "https://media.edlio.net/23dda769/d6b28f87/6c9685d9/cd3beb89178c4376b8288aab271fd411",
+    "sha256": "2365b47e647484d270571ab114a7a5774fb64e3ebda66f8a9ea5419f246f6141",
+    "size": 224457,
+    "downloaded_at": "2026-12-17T02:13:26+00:00",
+    "note": "linked from https://schoolfiscalservices.lausd.org/apps/pages/20262027BD-3"
+  },
+  "item_costs_2728.pdf": {
+    "dataset": "lausd_budget",
+    "filename": "item_costs_2728.pdf",
+    "url": "https://media.edlio.net/23dda769/005c1365/7279507f/284e129d76f74e55a6e06b9f9d6fe389",
+    "sha256": "9b18c2797028a39618ea0563718880ea54423803b9fc5c72bcd2eb0f8d3dcb28",
+    "size": 301650,
+    "downloaded_at": "2026-12-17T02:13:46+00:00",
+    "note": "linked from https://schoolfiscalservices.lausd.org/apps/pages/20272028BD"
+  },
+  "lao_outlook_2728.pdf": {
+    "dataset": "lausd_budget",
+    "filename": "lao_outlook_2728.pdf",
+    "url": "https://lao.ca.gov/reports/2026/5214/2027-28-Fiscal-Outlook-111826.pdf",
+    "sha256": "83fc2092d916bb8b88ec592409260535e98c5995ebf420d547a5cc2f68a3c858",
+    "size": 611937,
+    "downloaded_at": "2026-12-17T02:14:25+00:00",
+    "note": "linked from https://lao.ca.gov/Publications/Report/5214"
+  },
+  "nurse_2627.pdf": {
+    "dataset": "lausd_budget",
+    "filename": "nurse_2627.pdf",
+    "url": "https://media.edlio.net/23dda769/60eb5fde/1fc8b47a/ef8530db64c544489709e25e0d724e14",
+    "sha256": "358478857d29c0dea13895087e73d2b72b196e1ab457be00671f71e7afa4fd0f",
+    "size": 346566,
+    "downloaded_at": "2026-12-17T02:13:21+00:00",
+    "note": "linked from https://schoolfiscalservices.lausd.org/apps/pages/20262027BD-3"
+  },
+  "nurse_2728.pdf": {
+    "dataset": "lausd_budget",
+    "filename": "nurse_2728.pdf",
+    "url": "https://media.edlio.net/23dda769/60eb5fde/edfa36e5/f930584324394daea40c65bbc7f75fb7",
+    "sha256": "39aa71c8e6b2fec81d821cd83a9e5953fb0be51fbace9164df7d37cb4671a561",
+    "size": 312719,
+    "downloaded_at": "2026-12-17T02:13:38+00:00",
+    "note": "linked from https://schoolfiscalservices.lausd.org/apps/pages/20272028BD"
+  },
+  "pearman_closures_2026.pdf": {
+    "dataset": "lausd_budget",
+    "filename": "pearman_closures_2026.pdf",
+    "url": "https://www.gettingdowntofacts.com/sites/default/files/The%20Fiscal%20Consequences%20of%20School%20Closures%20in%20CA%20Evidence%20from%20a%20Statewide%20Synthetic%20Difference-in-Differences%20Design.pdf",
+    "sha256": "bedfb43a8a1edf9f157ab24f5403393432776056ca9014eed01d72eca2797f7c",
+    "size": 7946292,
+    "downloaded_at": "2026-12-17T02:14:28+00:00",
+    "note": "linked from https://www.gettingdowntofacts.com/"
+  },
+  "psa_2728.pdf": {
+    "dataset": "lausd_budget",
+    "filename": "psa_2728.pdf",
+    "url": "https://media.edlio.net/23dda769/60eb5fde/edfa36e5/377ce40ca78c44bdb0163a33d2c659c7",
+    "sha256": "d75bcac5981d8d9de6ce1264314dadaec4ddf879b59f58f7d5b53fd6742e9753",
+    "size": 99119,
+    "downloaded_at": "2026-12-17T02:13:40+00:00",
+    "note": "linked from https://schoolfiscalservices.lausd.org/apps/pages/20272028BD"
+  },
+  "psw_2728.pdf": {
+    "dataset": "lausd_budget",
+    "filename": "psw_2728.pdf",
+    "url": "https://media.edlio.net/23dda769/60eb5fde/edfa36e5/a8850d69b20c4e709e389b7d05689484",
+    "sha256": "d83aaffb49b957ba70765d96e4456c46378e630f956814fe657028ff05fc4f0c",
+    "size": 114762,
+    "downloaded_at": "2026-12-17T02:13:41+00:00",
+    "note": "linked from https://schoolfiscalservices.lausd.org/apps/pages/20272028BD"
+  },
+  "psych_2627.pdf": {
+    "dataset": "lausd_budget",
+    "filename": "psych_2627.pdf",
+    "url": "https://media.edlio.net/23dda769/60eb5fde/1fc8b47a/9326ab34c8db4a40b66afcad1e6a9f56",
+    "sha256": "f3544d40f092ec1f5d36cc6c6fd408210b1f41b25bdbfb2e67a0c20776c49a20",
+    "size": 435681,
+    "downloaded_at": "2026-12-17T02:13:22+00:00",
+    "note": "linked from https://schoolfiscalservices.lausd.org/apps/pages/20262027BD-3"
+  },
+  "psych_2728.pdf": {
+    "dataset": "lausd_budget",
+    "filename": "psych_2728.pdf",
+    "url": "https://media.edlio.net/23dda769/60eb5fde/edfa36e5/2f6a7f96491d428fbfa7193767bb6ec2",
+    "sha256": "a2e7816a67e52a544ebf9ce96543d3d8bc1b806473a060e33f785d7cb0bdac94",
+    "size": 446413,
+    "downloaded_at": "2026-12-17T02:13:43+00:00",
+    "note": "linked from https://schoolfiscalservices.lausd.org/apps/pages/20272028BD"
+  },
+  "rate_sheet_2627.xlsx": {
+    "dataset": "lausd_budget",
+    "filename": "rate_sheet_2627.xlsx",
+    "url": "https://media.edlio.net/23dda769/a44a57b1/b3035446/bb712a285aa84114a517d8baa2478524",
+    "sha256": "15fbedaf6d36b8831a847d3d67d03d909608127427b201f0e3d982baed6cac3b",
+    "size": 2136109,
+    "downloaded_at": "2026-12-17T02:13:29+00:00",
+    "note": "linked from https://schoolfiscalservices.lausd.org/apps/pages/20262027BD-3"
+  },
+  "rate_sheet_2728.xlsx": {
+    "dataset": "lausd_budget",
+    "filename": "rate_sheet_2728.xlsx",
+    "url": "https://media.edlio.net/23dda769/d6b28f87/dccd6d48/0abcda09c9bc4f31972eb0a62dd4c1db",
+    "sha256": "0947bcaf584ae5e19aa11f179d396464c175c3ff60dd7254835fb31a5453d0c6",
+    "size": 2047523,
+    "downloaded_at": "2026-12-17T02:13:36+00:00",
+    "note": "linked from https://schoolfiscalservices.lausd.org/apps/pages/20272028BD"
+  },
+  "school_budget_2627_east.pdf": {
+    "dataset": "lausd_budget",
+    "filename": "school_budget_2627_east.pdf",
+    "url": "https://media.edlio.net/23dda769/d9b98f58/86de0755/42eb42c437bb4cf5823bd7397ddcfb2c",
+    "sha256": "6a8a26a3e1e32ee17038a40599b07782e7efb09d7f9e01f90c4e763944c42a64",
+    "size": 55420275,
+    "downloaded_at": "2026-12-17T02:13:10+00:00",
+    "note": "linked from https://schoolfiscalservices.lausd.org/apps/pages/20262027BD-3"
+  },
+  "school_budget_2627_north.pdf": {
+    "dataset": "lausd_budget",
+    "filename": "school_budget_2627_north.pdf",
+    "url": "https://media.edlio.net/23dda769/682a90ff/86c25cfc/d87693c27987480ebfb3a9e8e6d4a27f",
+    "sha256": "4e5bb9d6d727dd1dd27eea4c28d773d8f115b5f5a0e9311cb93f4fed25faff24",
+    "size": 56527163,
+    "downloaded_at": "2026-12-17T02:13:03+00:00",
+    "note": "linked from https://schoolfiscalservices.lausd.org/apps/pages/20262027BD-3"
+  },
+  "school_budget_2627_south.pdf": {
+    "dataset": "lausd_budget",
+    "filename": "school_budget_2627_south.pdf",
+    "url": "https://media.edlio.net/23dda769/005c1365/7279507f/7e4c0cb021e7461fab9df2d6ebd0126e",
+    "sha256": "c86b3bada6018783b45f7d04241bbba6cd5fbeed61068573ace3ecb2cad37c4d",
+    "size": 46189516,
+    "downloaded_at": "2026-12-17T02:13:13+00:00",
+    "note": "linked from https://schoolfiscalservices.lausd.org/apps/pages/20262027BD-3"
+  },
+  "school_budget_2627_west.pdf": {
+    "dataset": "lausd_budget",
+    "filename": "school_budget_2627_west.pdf",
+    "url": "https://media.edlio.net/23dda769/109c6dc5/4e008e6a/760ef323673c461abf515f9548bdc123",
+    "sha256": "aa702b0025971318781cef0527cff0e1c085eb18648eb94f46d11d5c68b3f486",
+    "size": 35831028,
+    "downloaded_at": "2026-12-17T02:13:15+00:00",
+    "note": "linked from https://schoolfiscalservices.lausd.org/apps/pages/20262027BD-3"
+  },
+  "second_interim_2526.pdf": {
+    "dataset": "lausd_budget",
+    "filename": "second_interim_2526.pdf",
+    "url": "https://media.edlio.net/1473a772/4955755a/5b206b25/4917e38e8fa349f38fca155e75675bbc",
+    "sha256": "7c97be67ab784366e8c2a70ed3216a157e229265f3b3d2d4960de9ae353c2397",
+    "size": 32697930,
+    "downloaded_at": "2026-12-17T02:14:09+00:00",
+    "note": "linked from https://finance.lausd.org/apps/pages/index.jsp?uREC_ID=4420572&type=d&pREC_ID=2721918"
+  },
+  "seni_2627.pdf": {
+    "dataset": "lausd_budget",
+    "filename": "seni_2627.pdf",
+    "url": "https://media.edlio.net/23dda769/005c1365/67859bca/35d837e0249b492dad4f5bbdfbe09148",
+    "sha256": "40f6ec6fb1ade1b0557ebd5c3d4c4e560115c7d0614c73b5325aec662131125c",
+    "size": 220871,
+    "downloaded_at": "2026-12-17T02:13:19+00:00",
+    "note": "linked from https://schoolfiscalservices.lausd.org/apps/pages/20262027BD-3"
+  },
+  "seni_2728.pdf": {
+    "dataset": "lausd_budget",
+    "filename": "seni_2728.pdf",
+    "url": "https://media.edlio.net/23dda769/d6b28f87/e66c77cd/9f5f7d5b2cf24af39f10e470ff74b4a5",
+    "sha256": "f3a45d59e071d5980551805e6e52b3eefe389c0b58c3de6c1e02b57524d68158",
+    "size": 486690,
+    "downloaded_at": "2026-12-17T02:13:33+00:00",
+    "note": "linked from https://schoolfiscalservices.lausd.org/apps/pages/20272028BD"
+  },
+  "staffing_elementary_2728.pdf": {
+    "dataset": "lausd_budget",
+    "filename": "staffing_elementary_2728.pdf",
+    "url": "https://media.edlio.net/23dda769/d6b28f87/513f3c90/3bd3fc1eb3594626a5fa76c96f5c99c8",
+    "sha256": "e8796967b173b12550299520a4deb588ada23cdcab181af6942f3dd473499eca",
+    "size": 654707,
+    "downloaded_at": "2026-12-17T02:13:57+00:00",
+    "note": "linked from https://schoolfiscalservices.lausd.org/apps/pages/20272028BD"
+  },
+  "staffing_high_2728.pdf": {
+    "dataset": "lausd_budget",
+    "filename": "staffing_high_2728.pdf",
+    "url": "https://media.edlio.net/23dda769/d9b98f58/73635356/468e272aa3824e9ebe33dbd8a818525c",
+    "sha256": "123f1173a3f06cc1a8a3f51bca3c099f936f6dd3a31831324614625b547ab6e9",
+    "size": 780420,
+    "downloaded_at": "2026-12-17T02:14:00+00:00",
+    "note": "linked from https://schoolfiscalservices.lausd.org/apps/pages/20272028BD"
+  },
+  "staffing_magnet_2728.pdf": {
+    "dataset": "lausd_budget",
+    "filename": "staffing_magnet_2728.pdf",
+    "url": "https://media.edlio.net/23dda769/005c1365/19e93607/fc682d4bdc7c454eafd3227e09aa4b2c",
+    "sha256": "78e1600d36275bc6379cedf7f670c2b3b4060a1c024500cd3782d79cbcd54f69",
+    "size": 1060987,
+    "downloaded_at": "2026-12-17T02:14:02+00:00",
+    "note": "linked from https://schoolfiscalservices.lausd.org/apps/pages/20272028BD"
+  },
+  "staffing_middle_2728.pdf": {
+    "dataset": "lausd_budget",
+    "filename": "staffing_middle_2728.pdf",
+    "url": "https://media.edlio.net/23dda769/d6b28f87/6e7327c5/8f4bd001e5474eb1946d91ab958a99a7",
+    "sha256": "9879038cbafbc60e784335949b7de16718845466427c26b3e0eeea0be7c7efb2",
+    "size": 673583,
+    "downloaded_at": "2026-12-17T02:13:59+00:00",
+    "note": "linked from https://schoolfiscalservices.lausd.org/apps/pages/20272028BD"
+  },
+  "title1_2627.pdf": {
+    "dataset": "lausd_budget",
+    "filename": "title1_2627.pdf",
+    "url": "https://media.edlio.net/23dda769/81bb7d84/fbffab72/bc123fc600fa4ebea43390d5110a9e06",
+    "sha256": "320636851aacbc9c8c2a0686a39ddb8ea7dd30a7de1f446c6581afaf50ea52c9",
+    "size": 581085,
+    "downloaded_at": "2026-12-17T02:13:17+00:00",
+    "note": "linked from https://schoolfiscalservices.lausd.org/apps/pages/20262027BD-3"
+  },
+  "title1_2728.pdf": {
+    "dataset": "lausd_budget",
+    "filename": "title1_2728.pdf",
+    "url": "https://media.edlio.net/23dda769/109c6dc5/282eab1f/bcd7184926bd4787a5de663625f93669",
+    "sha256": "198d12b2ea224d9839666a7c3ca99a1e1f07b58f54207cae02e5ce707e3fbf99",
+    "size": 549862,
+    "downloaded_at": "2026-12-17T02:13:31+00:00",
+    "note": "linked from https://schoolfiscalservices.lausd.org/apps/pages/20272028BD"
+  },
+  "training_2728.pdf": {
+    "dataset": "lausd_budget",
+    "filename": "training_2728.pdf",
+    "url": "https://media.edlio.net/23dda769/d9b98f58/9f9b7ae4/7dd3e301b65449bcada8953405988d37",
+    "sha256": "4b54656b81dfb707a1f9a3727131de2a53db28adfc0f26572565a2ef5c80fad3",
+    "size": 5966495,
+    "downloaded_at": "2026-12-17T02:14:04+00:00",
+    "note": "linked from https://schoolfiscalservices.lausd.org/apps/pages/20272028BD"
+  },
+  "unaudited_actuals_2526.pdf": {
+    "dataset": "lausd_budget",
+    "filename": "unaudited_actuals_2526.pdf",
+    "url": "https://media.edlio.net/1473a772/3f5c3e0b/c12f4f04/c4c4ba16209040acad826ca9d387fd54",
+    "sha256": "f721ce0bd26ae92393c262689be46ec95ad9d6e1b4ff13367c4fa4dadd6e254a",
+    "size": 36564220,
+    "downloaded_at": "2026-12-17T02:14:06+00:00",
+    "note": "linked from https://finance.lausd.org/apps/pages/index.jsp?uREC_ID=4420572&type=d&pREC_ID=2721918"
+  }
+}

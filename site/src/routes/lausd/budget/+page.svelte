@@ -1,0 +1,338 @@
+<script>
+	import { onMount, tick } from 'svelte';
+	import { replaceState } from '$app/navigation';
+	import * as B from '$lib/budget/engine.js';
+	import { checks } from '$lib/budget/realism.js';
+	import { money, int, pct } from '$lib/budget/format.js';
+	import { getBudgetSchools } from '$lib/district/lausdData.js';
+	import BalanceChart from '$lib/budget/BalanceChart.svelte';
+	import Contributions from '$lib/budget/Contributions.svelte';
+	import TrackRecord from '$lib/budget/TrackRecord.svelte';
+	import Lever from '$lib/budget/Lever.svelte';
+	import Layoffs from '$lib/budget/Layoffs.svelte';
+	import Closures from '$lib/budget/Closures.svelte';
+
+	let { data: page } = $props();
+	const data = $state.snapshot(page.budget); // fixed for the page's life
+	const { YEARS, FY } = B;
+
+	let game = $state(B.newState());
+	let play = $state(null); // turn mode: {turn, log, cushion}
+	let tab = $state('plan');
+	let schools = $state.raw([]);
+	let failed = $state(false);
+	let mounted = $state(false);
+	let saved = $state([]);
+	let copied = $state('');
+
+	const TABS = [['plan', 'District plan'], ['layoffs', 'Layoffs'], ['pay', 'Pay and furloughs'], ['closures', 'School closures'], ['revenue', 'Revenue'], ['check', 'Forecast check'], ['compare', 'Compare']];
+
+	// A layoff year needs March notices, unless low funding growth opens the August window.
+	let effective = $derived.by(() => {
+		const s = $state.snapshot(game);
+		if (s.notices) s.notices = s.notices.map((n, y) => (B.augustWindow(data, s, y) ? null : n));
+		return s;
+	});
+	let result = $derived(B.run(data, schools, effective));
+	let y0 = $derived(play ? Math.floor(play.turn / 2) : 0);
+	let done = $derived(play && play.turn >= 6);
+	let open = $derived(done ? [] : [0, 1, 2].filter((y) => y >= y0));
+	let rows = $derived(checks(data));
+	let fresh = $derived(B.newState(game.start));
+
+	const PHASES = [
+		['Winter 2027', 'The governor releases a budget in January. Set what you think the state will do, plan 2027-28, and send layoff notices. They are due March 15, 2027.'],
+		['Spring 2027', 'Make final layoffs, limited to the people who got notices. Pick closures for fall and adopt the 2027-28 budget by June 30. The test now reaches 2029-30.'],
+		['Winter 2028', 'The 2027-28 school year is under way and locked. Plan 2028-29 and send notices by March 15, 2028.'],
+		['Spring 2028', 'Adopt the 2028-29 budget by June 30. This is when furloughs and premium sharing must be agreed.'],
+		['Winter 2029', 'Last chance to change 2029-30. Notices are due March 15, 2029.'],
+		['Spring 2029', 'Adopt the 2029-30 budget.']
+	];
+
+	function begin(start, turns) {
+		game = B.newState(start);
+		if (turns) { game.notices = [null, null, null]; play = { turn: 0, log: [], cushion: 10 }; } else play = null;
+		tab = 'plan';
+	}
+	function setMode(turns) { begin(game.start, turns); }
+	let needed = $derived(play && !done && play.turn % 2 === 0 ? B.noticesFor(data, schools, $state.snapshot(game), y0, play.cushion) : {});
+	let notices = $derived(Object.values(needed).reduce((a, b) => a + b, 0));
+	function advance(send) {
+		const t = play.turn;
+		if (t % 2 === 0) {
+			game.notices[y0] = send ? $state.snapshot(needed) : {};
+			play.log.push(`${PHASES[t][0]}: ${send && notices >= 0.5 ? `${int(notices)} layoff notices sent` : 'no layoff notices sent'}.`);
+		} else {
+			const ok = result.pass.slice(y0 + 1, y0 + 4).every(Boolean);
+			play.log.push(`${PHASES[t][0]}: adopted ${FY[YEARS[y0]]} with ${money(result.unassigned[y0 + 1])} left at year-end. ${ok ? 'It meets the reserve test through 2029-30.' : 'It does not meet the reserve test through 2029-30.'}`);
+		}
+		play.turn = t + 1;
+	}
+
+	const planNow = (l) => B.planAmounts(l, game);
+	function setPlan(l, y, v) {
+		const now = planNow(l).slice(0, 2);
+		now[y] = v;
+		const base = B.planAmounts(l, fresh).slice(0, 2);
+		if (now[0] === base[0] && now[1] === base[1]) delete game.plan[l.id]; else game.plan[l.id] = now;
+	}
+	const arr = (path, k) => (y, v) => (path[k][y] = v);
+	const M = (v) => money(v);
+	const P = (v) => `${v > 0 ? '+' : ''}${v}%`;
+
+	// Forecast check: measure each row alone against the current game with that row off.
+	let effects = $derived(Object.fromEntries(rows.filter((r) => r.apply).map((r) => {
+		const off = $state.snapshot(game), on = $state.snapshot(game);
+		r.apply(off, false); r.apply(on, true);
+		return [r.id, B.run(data, schools, on).unassigned[2] - B.run(data, schools, off).unassigned[2]];
+	})));
+	function stress(v) { for (const r of rows) if (r.lean === 'optimistic') r.apply(game, v); }
+	let stressed = $derived(rows.filter((r) => r.lean === 'optimistic').every((r) => r.on(game)));
+
+	let fteCut = $derived(Object.values(result.cuts.fte[2]).reduce((a, b) => a + b, 0) + Object.values(result.closures.fte[2]).reduce((a, b) => a + b, 0));
+	let gap = $derived([1, 2, 3].map((i) => result.available[i] - result.standard[i]));
+	let verdict = $derived.by(() => {
+		const miss = [1, 2, 3].filter((i) => !result.pass[i]);
+		if (!miss.length) return 'Solvent through 2029-30';
+		const w = Math.min(...miss);
+		return `Short by ${money(-gap[w - 1])} in ${FY[YEARS[w - 1]]}`;
+	});
+
+	// Saved scenarios live in this browser only
+	const KEY = 'sf-lausd-budget';
+	function save() {
+		const name = `Plan ${saved.length + 1}`;
+		saved = [...saved, { name, s: B.encode($state.snapshot(game)) }].slice(-4);
+		store();
+	}
+	function store() { try { localStorage.setItem(KEY, JSON.stringify($state.snapshot(saved))); } catch { /* private mode */ } }
+	let compared = $derived(saved.map((x) => { const s = B.decode(x.s); return s && { ...x, r: B.run(data, schools, s) }; }).filter(Boolean));
+
+	// Shareable URL
+	function readHash() {
+		const h = new URLSearchParams(location.hash.slice(1));
+		const s = h.get('s') && B.decode(h.get('s'));
+		if (s) game = s;
+		if (TABS.some(([k]) => k === h.get('tab'))) tab = h.get('tab');
+		const t = +h.get('turn');
+		play = h.has('turn') && Number.isInteger(t) && t >= 0 && t <= 6 ? { turn: t, log: [], cushion: 10 } : null;
+		if (play && !game.notices) game.notices = [null, null, null];
+	}
+	let hash = $derived(`#tab=${tab}&s=${B.encode($state.snapshot(game))}${play ? `&turn=${play.turn}` : ''}`);
+	let timer;
+	$effect(() => {
+		const next = hash;
+		if (!mounted) return;
+		clearTimeout(timer);
+		timer = setTimeout(() => {
+			const untouched = !play && tab === 'plan' && next === `#tab=plan&s=${B.encode(B.newState())}`;
+			try { replaceState(location.pathname + (untouched ? '' : next), {}); } catch { /* browsers limit history writes */ }
+		}, 400);
+		return () => clearTimeout(timer);
+	});
+	async function share() {
+		try { await navigator.clipboard.writeText(location.origin + location.pathname + hash); copied = 'Link copied'; } catch { copied = 'Copy the address bar instead'; }
+		setTimeout(() => (copied = ''), 2500);
+	}
+	onMount(async () => {
+		readHash();
+		try { const x = JSON.parse(localStorage.getItem(KEY)); if (Array.isArray(x)) saved = x.filter((v) => v?.name && B.decode(v.s ?? '')); } catch { /* none saved */ }
+		await tick();
+		mounted = true;
+		try { schools = await getBudgetSchools(); } catch { failed = true; }
+	});
+</script>
+
+<svelte:window onhashchange={readHash} />
+<svelte:head>
+	<title>LAUSD budget game — SchoolFactors</title>
+	<meta name="description" content="Balance LAUSD's budget through 2029-30: layoffs, furloughs, school closures and new revenue, using the district's own figures." />
+</svelte:head>
+
+<h2>Keep LAUSD solvent</h2>
+<p class="lede">
+	California requires a school district to show it can pay its bills this year and for two more. LAUSD's December 2026 report says it can't: with every planned cut in place, it ends 2028-29 {money(-data.baseline.unrestricted.unassigned[2])} short, and 2029-30 {money(-data.baseline.next_year.unassigned)} short. Change the plan and see if you can close the gap.
+</p>
+
+<div class="start">
+	<div role="group" aria-label="Mode"><button class:on={!play} onclick={() => setMode(false)}>Sandbox</button><button class:on={!!play} onclick={() => setMode(true)}>Turn by turn</button></div>
+	<div role="group" aria-label="Starting point"><button class:on={game.start === 'district'} onclick={() => begin('district', !!play)}>Start from the district's plan</button><button class:on={game.start === 'none'} onclick={() => begin('none', !!play)}>Start with no plan</button></div>
+	<button class="plain" onclick={share}>{copied || 'Copy link'}</button>
+	<a href="/lausd/budget/method">Sources and method</a>
+</div>
+
+<section class="score" aria-label="Results">
+	<div class="verdict" class:bad={!result.pass.every(Boolean)}>
+		<span class="big" aria-live="polite">{result.pass.every(Boolean) ? '✓' : '✕'} {verdict}</span>
+		<span>Today's rating: <b>{result.cert}</b>. {#if result.certNext !== result.cert}For the 2027-28 budget: <b>{result.certNext}</b>.{/if}</span>
+	</div>
+	<BalanceChart official={result.official} yours={result.unassigned} pass={result.pass} />
+	<dl>
+		<div><dt>Balance change in 2029-30</dt><dd>{money(result.annual2030, true)}</dd></div>
+		<div><dt>Positions you cut</dt><dd>{int(fteCut)}</dd></div>
+		<div><dt>Schools closed</dt><dd>{int(result.closures.rows.length)}</dd></div>
+		<div><dt>One-time money, net</dt><dd>{money(result.oneTime)}</dd></div>
+	</dl>
+	{#if result.pass.every(Boolean) && result.annual2030 < -100}<p class="flag">You pass, but you still spend {money(-result.annual2030)} more than you take in during 2029-30. The gap returns after that.</p>{/if}
+</section>
+
+{#if play}
+	<section class="turn">
+		{#if done}
+			<h3>Final report</h3>
+			<p>{result.pass.every(Boolean) ? 'The district meets its reserve in every year.' : 'The district misses its reserve.'} You ended 2029-30 with {money(result.unassigned[3])}, against {money(result.official[3])} in the district's projection. You cut {int(fteCut)} positions, sent {int(result.cuts.layoffs.reduce((a, b) => a + b, 0))} people layoffs, and moved {int(result.closures.moved[2])} students.</p>
+			<button onclick={() => begin(game.start, true)}>Play again</button>
+		{:else}
+			<h3>Turn {play.turn + 1} of 6: {PHASES[play.turn][0]}</h3>
+			<p>{PHASES[play.turn][1]}</p>
+			{#if play.turn % 2 === 0}
+				<p>The layoffs you have planned for {FY[YEARS[y0]]} need <b>{int(notices)}</b> notices, with <input type="number" min="0" max="100" step="5" bind:value={play.cushion} aria-label="Extra notices, percent" />% extra in case you need more.</p>
+				<button onclick={() => advance(true)} disabled={!schools.length}>{notices >= 0.5 ? `Send ${int(notices)} notices` : 'Continue without notices'}</button>
+				{#if notices >= 0.5}<button class="plain" onclick={() => advance(false)}>Skip notices</button>{/if}
+			{:else}
+				<button onclick={() => advance(true)} disabled={!schools.length}>Adopt the {FY[YEARS[y0]]} budget</button>
+			{/if}
+		{/if}
+		{#if play.log.length}<ol>{#each play.log as l}<li>{l}</li>{/each}</ol>{/if}
+	</section>
+{/if}
+
+<div class="tabs" role="tablist" aria-label="Decisions">
+	{#each TABS as [k, l]}<button role="tab" id="tab-{k}" aria-selected={tab === k} aria-controls="panel" class:on={tab === k} onclick={() => (tab = k)}>{l}</button>{/each}
+</div>
+
+<div id="panel" role="tabpanel" aria-labelledby="tab-{tab}">
+	{#if failed && ['layoffs', 'closures'].includes(tab)}
+		<p class="flag">The school data didn't load. Reload the page to try again.</p>
+	{:else if tab === 'plan'}
+		<p>These are the cuts and transfers the district already counts on. Lower one and the balance drops. Most are already at the most they can save. Items marked "Not a decision" or "State or federal decision" stay on when you start with no plan.</p>
+		{#each data.plan.filter((l) => (l.amounts[1] || l.amounts[2]) && l.id !== 'furlough') as l (l.id)}
+			<Lever label={l.label} auth={l.auth} tag={l.status} values={planNow(l)} years={[0, 1]} {open} district={l.amounts.slice(1)}
+				max={l.cap ?? Math.max(l.amounts[1], l.amounts[2])} step={1} fmt={M} set={(y, v) => setPlan(l, y, v)}
+				note={l.id === 'consolidation' && game.closures.length ? 'Replaced by the schools you picked under School closures.' : l.id === 'fund17' ? 'This money counts as a reserve wherever it sits, so moving it does not change the legal test.' : ''} />
+		{/each}
+		<h3>Cut more</h3>
+		<Lever label="Central contracts and supplies" auth="board" note="The district says {money(data.assumptions.central_nonlabor_left.value)} is left after its own cuts, outside utilities, insurance and required services." values={game.programs.nonlabor} max={data.assumptions.central_nonlabor_left.value} step={5} fmt={M} {open} set={arr(game.programs, 'nonlabor')} />
+		<Lever label="Transportation" auth="board" note="The 2025-26 budget was {money(data.assumptions.transportation.value)}. Much of it is required for students with disabilities, and the district does not say how much." values={game.programs.transport} max={data.assumptions.transportation.value} step={5} fmt={M} {open} set={arr(game.programs, 'transport')} />
+		<Lever label="Rest of the Black Student Achievement Plan" auth="layoff" note="About {money(data.assumptions.bsap_left.value)} remains after the district's cut." values={game.programs.bsap} max={data.assumptions.bsap_left.value} step={5} fmt={M} {open} set={arr(game.programs, 'bsap')} />
+	{:else if tab === 'layoffs'}
+		{#if schools.length}<Layoffs {data} {schools} bind:game {result} {open} />{:else}<p>Loading schools…</p>{/if}
+	{:else if tab === 'pay'}
+		<Lever label="Furlough days" auth="bargaining" note="Each day saves {money(data.assumptions.furlough_day.value)} if every employee takes it. The district counts on five in 2028-29." values={game.furlough.days} years={[0, 1]} {open} max={15} fmt={(v) => `${v} days`} district={[0, 5]} set={(y, v) => (game.furlough.days[y] = v)} />
+		<label class="row">Who takes them <select bind:value={game.furlough.group} disabled={!open.includes(1)}><option value="all">Everyone</option><option value="certificated">Teachers and other certificated staff</option><option value="classified">Classified staff</option></select></label>
+		<Lever label="How many of those are school days" auth="state" note="Going below 180 school days costs 0.56% of state formula funding per day, for up to five days: about {money(data.assumptions.day_penalty.rate * data.baseline.unrestricted.lcff[1])} each. That is more than a furlough day saves." values={game.furlough.school} years={[0, 1]} {open} max={5} fmt={(v) => `${v} days`} set={(y, v) => (game.furlough.school[y] = v)} />
+		<Lever label="Raises beyond the projection" auth="bargaining" note="Each year's raise stays in pay after that. Unrestricted payroll only, so the true cost is higher. Negative is a pay cut." values={game.pay.raise} {open} min={-5} max={8} step={0.5} fmt={P} set={arr(game.pay, 'raise')} />
+		<Lever label="Health premiums paid by employees" auth="bargaining" note="Share of the ${int(data.assumptions.benefit_rates.health_per_fte)} premium per school position. This adds to the plan's $100M line." values={game.pay.health} {open} max={30} fmt={(v) => `${v}%`} set={arr(game.pay, 'health')} />
+	{:else if tab === 'closures'}
+		{#if schools.length}<Closures {data} {schools} bind:game {result} {open} />{:else}<p>Loading schools…</p>{/if}
+	{:else if tab === 'revenue'}
+		<p>The district doesn't control most of these. Set them to see what would have to happen.</p>
+		<Lever label="State cost-of-living increase" auth="state" note="Points above or below the district's 3.30% and 3.09%. It publishes no 2029-30 figure, so the game starts from 3.09%. The Legislative Analyst estimates {data.assumptions.lao_cola.value}% for 2027-28." values={game.revenue.cola} {open} min={-4} max={6} step={0.1} fmt={(v) => `${v > 0 ? '+' : ''}${v} pts`} set={arr(game.revenue, 'cola')} />
+		<Lever label="Increase to base funding" auth="state" note="A permanent raise to the state formula on top of cost of living." values={game.revenue.base} {open} max={15} step={0.5} fmt={P} set={arr(game.revenue, 'base')} />
+		<Lever label="One-time state money" auth="state" values={game.revenue.onetime} {open} max={1500} step={25} fmt={M} set={arr(game.revenue, 'onetime')} />
+		<Lever label="Special education funding rate" auth="state" values={game.revenue.sped} {open} max={100} step={5} fmt={P} set={arr(game.revenue, 'sped')} />
+		<Lever label="Federal money lost" auth="state" note="Share of about $700M a year in restricted federal funds." values={game.revenue.fedLoss} {open} max={100} step={5} fmt={(v) => `${v}%`} set={arr(game.revenue, 'fedLoss')} />
+		<label class="row">How much of the loss the district replaces <input type="range" min="0" max="100" step="10" bind:value={game.revenue.backfill} disabled={!open.length} /> {game.revenue.backfill}%</label>
+		<div class="lever"><b>Parcel tax</b> <small>· Needs two-thirds of voters · first money in 2028-29</small>
+			<p>Cents per square foot of building. In 2019 the district estimated that 16 cents would raise $500M a year. {data.assumptions.parcel_tax.yes_pct}% of voters said yes.</p>
+			<label class="row"><input type="range" min="0" max="32" step="1" bind:value={game.revenue.parcel} disabled={!open.includes(1)} aria-label="Parcel tax, cents per square foot" /> {game.revenue.parcel}¢, {money((game.revenue.parcel * 500) / 16)} a year</label></div>
+		<div class="lever"><b>Students</b>
+			<label class="row">Enrollment <select bind:value={game.enrollment} disabled={!open.includes(0)}><option value="report">As in the budget report (351,022 in 2028-29)</option><option value="slides">As in the district's slides (340,280)</option></select></label>
+			<label class="row"><input type="checkbox" bind:checked={game.staffFollows} disabled={!open.includes(0)} /> Cut teaching positions when enrollment falls (these need layoffs or departures)</label>
+			<label class="row">Attendance <input type="range" min="-3" max="4" step="0.1" bind:value={game.attendance} disabled={!open.includes(0)} aria-label="Attendance, points from 93%" /> {(93 + game.attendance).toFixed(1)}%</label></div>
+	{:else if tab === 'check'}
+		<h3>Is the district's forecast realistic?</h3>
+		<p>Each row tests one assumption against other evidence. Turn it on to use the replacement in your game. Dollar effects are on the 2028-29 balance, one at a time.</p>
+		<label class="row stress"><input type="checkbox" checked={stressed} disabled={!open.includes(0)} onchange={(e) => stress(e.currentTarget.checked)} /> <b>Stress test: replace every optimistic assumption</b></label>
+		{#each rows as r (r.id)}
+			<div class="lever check">
+				<label>{#if r.apply}<input type="checkbox" checked={r.on(game)} disabled={!open.includes(0)} onchange={(e) => r.apply(game, e.currentTarget.checked)} aria-label="Use the replacement for: {r.title}" />{/if}</label>
+				<div><b>{r.title}</b> {#if r.lean}<small>· {r.lean}</small>{/if}
+					<p>{r.text}</p>
+					<small>{#each r.src as [id, p], i}{i ? '; ' : ''}<a href={data.sources[id].url}>{data.sources[id].title}</a>{p ? `, ${['slides'].includes(id) ? (/-/.test(p) ? 'slides' : 'slide') : 'p.'} ${p}` : ''}{/each}</small></div>
+				<div class="eff">{r.apply ? money(effects[r.id], true) : 'no effect'}</div>
+			</div>
+		{/each}
+		<h3>How the forecasts have moved</h3>
+		<p>Each panel is one year's ending balance as later reports changed it. Hollow points count on the 2025 plan. Solid points count on both plans, so only compare points of the same kind.</p>
+		<TrackRecord reports={data.track_record} />
+		<p>2025-26 ended better than first budgeted: {money(1606)}, against {money(1450)}. The later years have moved down since June.</p>
+		<details>
+			<summary>LAUSD's actual restricted spending since 2011-12</summary>
+			<div class="scroll"><table>
+				<thead><tr><th>Year</th><th class="n">Spending</th><th class="n">Salaries</th><th class="n">Benefits</th><th class="n">Transfers in</th><th class="n">Special education transfer</th></tr></thead>
+				<tbody>{#each data.history as h}<tr><th scope="row">{h.year - 1}-{String(h.year).slice(2)}</th>{#each ['spending', 'salaries', 'benefits', 'transfers', 'sped'] as k}<td class="n">{money(h[k])}</td>{/each}</tr>{/each}</tbody>
+			</table></div>
+			<p><small>General Fund, from <a href={data.sources.sacs.url}>the state's accounting files</a>. Charter schools that report separately are not included.</small></p>
+		</details>
+	{:else if tab === 'compare'}
+		<p>Save up to four plans and compare them. They stay in this browser.</p>
+		<button onclick={save}>Save this plan</button>
+		{#if compared.length}
+			<div class="scroll"><table>
+				<thead><tr><th></th><th class="n">District</th>{#each compared as c, i}<th class="n"><input value={c.name} aria-label="Name of plan {i + 1}" onchange={(e) => { saved[i].name = e.currentTarget.value; store(); }} /></th>{/each}</tr></thead>
+				<tbody>
+					{#each [1, 2, 3] as i}<tr><th scope="row">{FY[YEARS[i - 1]]} balance</th><td class="n">{money(result.official[i])}</td>{#each compared as c}<td class="n">{c.r.pass[i] ? '✓' : '✕'} {money(c.r.unassigned[i])}</td>{/each}</tr>{/each}
+					<tr><th scope="row">Positions cut</th><td class="n">—</td>{#each compared as c}<td class="n">{int([c.r.cuts, c.r.closures].flatMap((x) => Object.values(x.fte[2])).reduce((a, b) => a + b, 0))}</td>{/each}</tr>
+					<tr><th scope="row">Schools closed</th><td class="n">—</td>{#each compared as c}<td class="n">{c.r.closures.rows.length}</td>{/each}</tr>
+					<tr><th scope="row">Students moved</th><td class="n">—</td>{#each compared as c}<td class="n">{int(c.r.closures.moved[2])}</td>{/each}</tr>
+					<tr><th scope="row">One-time money, net</th><td class="n">—</td>{#each compared as c}<td class="n">{money(c.r.oneTime)}</td>{/each}</tr>
+					<tr><th></th><td></td>{#each compared as c, i}<td class="n"><button class="plain" onclick={() => { play = null; game = B.decode(c.s); }}>Load</button> <button class="plain" onclick={() => { saved = saved.filter((_, k) => k !== i); store(); }}>Remove</button></td>{/each}</tr>
+				</tbody>
+			</table></div>
+		{/if}
+	{/if}
+</div>
+
+<section>
+	<h3>What your choices add up to</h3>
+	<Contributions effects={result.effects} />
+</section>
+
+<style>
+	.lede, #panel > p { max-width: 48rem; }
+	h2 { margin-top: 0; }
+	button { font: inherit; font-size: 0.88rem; border: 1px solid #b0552f; background: #b0552f; color: #fff; border-radius: 7px; padding: 0.35rem 0.8rem; cursor: pointer; }
+	button:disabled { opacity: 0.5; cursor: default; }
+	.plain, .start [role='group'] button { background: #fff; color: #52514e; border-color: #d7cfc0; }
+	.start { display: flex; flex-wrap: wrap; gap: 0.6rem 1rem; align-items: center; font-size: 0.88rem; margin: 1rem 0; }
+	.start [role='group'] { display: inline-flex; }
+	.start [role='group'] button { border-radius: 0; }
+	.start [role='group'] button:first-child { border-radius: 7px 0 0 7px; border-right: 0; }
+	.start [role='group'] button:last-child { border-radius: 0 7px 7px 0; }
+	.start [role='group'] button.on { background: #b0552f; color: #fff; border-color: #b0552f; }
+	.score { position: sticky; top: 0; z-index: 10; background: #faf7f2; border-bottom: 1px solid #d7cfc0; padding: 0.6rem 0; display: grid; grid-template-columns: 13rem minmax(0, 1fr) 11rem; gap: 0.4rem 1.4rem; align-items: center; }
+	.verdict { display: flex; flex-direction: column; gap: 0.3rem; font-size: 0.87rem; }
+	.big { font-size: 1.35rem; font-weight: 700; line-height: 1.2; color: #1e6b2d; }
+	.bad .big { color: #a32a1c; }
+	dl { margin: 0; display: grid; gap: 0.3rem; }
+	dt { font-size: 0.76rem; color: #6f6a61; line-height: 1.2; }
+	dd { margin: 0; font-weight: 650; }
+	.score .flag { grid-column: 1 / -1; margin: 0; }
+	.flag { color: #8c3f1f; font-size: 0.9rem; }
+	.turn { background: #fff; border: 1px solid #d7cfc0; border-radius: 10px; padding: 0.4rem 1rem 1rem; margin: 1rem 0; }
+	.turn input { width: 3.6rem; font: inherit; }
+	.turn ol { font-size: 0.87rem; color: #52514e; margin-bottom: 0; }
+	.tabs { display: flex; flex-wrap: wrap; gap: 0.2rem; margin: 1.2rem 0 0.8rem; border-bottom: 1px solid #d7cfc0; }
+	.tabs button { background: none; border: 0; border-bottom: 2px solid transparent; border-radius: 0; color: #52514e; font-weight: 550; }
+	.tabs button.on { color: #b0552f; border-bottom-color: #b0552f; }
+	.lever { border-top: 1px solid #e8e1d5; padding: 0.7rem 0; }
+	.lever p { margin: 0.15rem 0 0.3rem; font-size: 0.88rem; color: #52514e; max-width: 46rem; }
+	small { color: #6f6a61; font-size: 0.78rem; }
+	.row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem; font-size: 0.88rem; margin: 0.4rem 0; }
+	.row select { font: inherit; max-width: 100%; }
+	.row input[type='range'] { width: 14rem; accent-color: #2a78d6; }
+	.check { display: grid; grid-template-columns: 1.4rem minmax(0, 1fr) 5.5rem; gap: 0.6rem; }
+	.eff { text-align: right; font-weight: 650; }
+	.scroll { overflow-x: auto; }
+	table { border-collapse: collapse; font-size: 0.88rem; margin-top: 0.8rem; }
+	th, td { padding: 0.35rem 0.9rem 0.35rem 0; border-bottom: 1px solid #f0eadf; text-align: left; font-weight: 500; }
+	th input { width: 8rem; font: inherit; text-align: right; }
+	.n { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+	@media (max-width: 760px) {
+		.score { position: static; grid-template-columns: minmax(0, 1fr); }
+		dl { grid-template-columns: 1fr 1fr; }
+		.verdict { position: sticky; top: 0; }
+	}
+	@media (max-height: 760px) { .score { position: static; } }
+</style>

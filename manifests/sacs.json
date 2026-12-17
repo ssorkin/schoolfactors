@@ -1,0 +1,128 @@
+{
+  "sacs1112.exe": {
+    "dataset": "sacs",
+    "filename": "sacs1112.exe",
+    "url": "https://www.cde.ca.gov/ds/fd/fd/",
+    "sha256": "8ecb62f01ee3ced928418a195985e312ca868efd9d0e6e26e1fd22dd6f43c881",
+    "size": 51798016,
+    "downloaded_at": "2026-12-17T03:18:25+00:00",
+    "note": "saved by hand from a browser; linked from this page"
+  },
+  "sacs1213.exe": {
+    "dataset": "sacs",
+    "filename": "sacs1213.exe",
+    "url": "https://www.cde.ca.gov/ds/fd/fd/",
+    "sha256": "6d06960b1d3f9eae3d0046e2e3da0e225d0a4770c7ce4fe989d129036a78d592",
+    "size": 49090560,
+    "downloaded_at": "2026-12-17T03:18:26+00:00",
+    "note": "saved by hand from a browser; linked from this page"
+  },
+  "sacs1314.exe": {
+    "dataset": "sacs",
+    "filename": "sacs1314.exe",
+    "url": "https://www.cde.ca.gov/ds/fd/fd/",
+    "sha256": "ba75a43b769196fb12a4f0926e180f18cc99fb2dda1558454996024037590b71",
+    "size": 44003328,
+    "downloaded_at": "2026-12-17T03:18:26+00:00",
+    "note": "saved by hand from a browser; linked from this page"
+  },
+  "sacs1415.exe": {
+    "dataset": "sacs",
+    "filename": "sacs1415.exe",
+    "url": "https://www.cde.ca.gov/ds/fd/fd/",
+    "sha256": "62b32d789334eca1b37d9e9d30c1fcda2afa2e9e23cd298ea418492c801b6922",
+    "size": 35192832,
+    "downloaded_at": "2026-12-17T03:18:26+00:00",
+    "note": "saved by hand from a browser; linked from this page"
+  },
+  "sacs1516.exe": {
+    "dataset": "sacs",
+    "filename": "sacs1516.exe",
+    "url": "https://www.cde.ca.gov/ds/fd/fd/",
+    "sha256": "e8324a591280ef4544fe45469aa2264138799be3b63bec55172ebec5949e3be9",
+    "size": 33849344,
+    "downloaded_at": "2026-12-17T03:18:26+00:00",
+    "note": "saved by hand from a browser; linked from this page"
+  },
+  "sacs1617.exe": {
+    "dataset": "sacs",
+    "filename": "sacs1617.exe",
+    "url": "https://www.cde.ca.gov/ds/fd/fd/",
+    "sha256": "225622f51f9edf24273928be35ff7e3326d479d32694e2205d95a8e7257af5f2",
+    "size": 34283520,
+    "downloaded_at": "2026-12-17T03:18:26+00:00",
+    "note": "saved by hand from a browser; linked from this page"
+  },
+  "sacs1718.exe": {
+    "dataset": "sacs",
+    "filename": "sacs1718.exe",
+    "url": "https://www.cde.ca.gov/ds/fd/fd/",
+    "sha256": "858ed892ac6dea6be3eefe5dabe5cb1c59b95bf85657c19e64ec11b07f53f529",
+    "size": 34672640,
+    "downloaded_at": "2026-12-17T03:18:26+00:00",
+    "note": "saved by hand from a browser; linked from this page"
+  },
+  "sacs1819.exe": {
+    "dataset": "sacs",
+    "filename": "sacs1819.exe",
+    "url": "https://www.cde.ca.gov/ds/fd/fd/",
+    "sha256": "81e454ae3d278fdb743d47aa6360dc1ee96d47adb96d6cb1a64bafc91b10aca0",
+    "size": 35303424,
+    "downloaded_at": "2026-12-17T03:18:26+00:00",
+    "note": "saved by hand from a browser; linked from this page"
+  },
+  "sacs1920.exe": {
+    "dataset": "sacs",
+    "filename": "sacs1920.exe",
+    "url": "https://www.cde.ca.gov/ds/fd/fd/",
+    "sha256": "cac9579098da5cd854772bd4dbe11f496b76a0ff462b0f73d2e153e80cb790b2",
+    "size": 35475456,
+    "downloaded_at": "2026-12-17T03:18:26+00:00",
+    "note": "saved by hand from a browser; linked from this page"
+  },
+  "sacs2021.exe": {
+    "dataset": "sacs",
+    "filename": "sacs2021.exe",
+    "url": "https://www.cde.ca.gov/ds/fd/fd/",
+    "sha256": "d99b9ff02fb2ee7f69aff8d11ceca311f368c2f0df9635c63059836d7ef7235e",
+    "size": 49340416,
+    "downloaded_at": "2026-12-17T03:18:26+00:00",
+    "note": "saved by hand from a browser; linked from this page"
+  },
+  "sacs2122.exe": {
+    "dataset": "sacs",
+    "filename": "sacs2122.exe",
+    "url": "https://www.cde.ca.gov/ds/fd/fd/",
+    "sha256": "bf691a69d462fd85381239f37d4f77f8c4fecf69f5aaa17cb1911a89fd40398a",
+    "size": 45162496,
+    "downloaded_at": "2026-12-17T03:18:26+00:00",
+    "note": "saved by hand from a browser; linked from this page"
+  },
+  "sacs2223.exe": {
+    "dataset": "sacs",
+    "filename": "sacs2223.exe",
+    "url": "https://www.cde.ca.gov/ds/fd/fd/",
+    "sha256": "e14d8969350a6a3d16c641d723bf50eb9571222dac8c28cf7dd78f363719085f",
+    "size": 45481984,
+    "downloaded_at": "2026-12-17T03:18:26+00:00",
+    "note": "saved by hand from a browser; linked from this page"
+  },
+  "sacs2324.exe": {
+    "dataset": "sacs",
+    "filename": "sacs2324.exe",
+    "url": "https://www.cde.ca.gov/ds/fd/fd/",
+    "sha256": "fd5532e5038865e0a579a5a93d9386ecbe83db3dcfc3f3ea71a492613ec04e06",
+    "size": 45469696,
+    "downloaded_at": "2026-12-17T03:18:26+00:00",
+    "note": "saved by hand from a browser; linked from this page"
+  },
+  "sacs2425.exe": {
+    "dataset": "sacs",
+    "filename": "sacs2425.exe",
+    "url": "https://www.cde.ca.gov/ds/fd/fd/",
+    "sha256": "f5b5d1facd3ac88ab01e4b04652911b934a52fbcbb5b64bcdbf43874ef228d95",
+    "size": 43941888,
+    "downloaded_at": "2026-12-17T03:18:26+00:00",
+    "note": "saved by hand from a browser; linked from this page"
+  }
+}

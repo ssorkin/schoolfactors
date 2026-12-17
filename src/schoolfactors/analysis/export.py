@@ -1680,10 +1680,12 @@ def run_export() -> None:
     print(f"  og share images: {n_og:,} written")
 
     # District data-story exports (reads index.json + district payload written above).
+    from schoolfactors.analysis.lausd_budget_export import export_lausd_budget
     from schoolfactors.analysis.lausd_export import export_lausd
 
     print("exporting /lausd data story …")
     export_lausd()
+    export_lausd_budget()
 
     # Statewide enrollment import/export exports (reads index.json + the
     # enrollment_flows parquets; stamps `enroll` on entity payloads above).

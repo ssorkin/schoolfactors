@@ -1,0 +1,16 @@
+id: lausd-budget-capacity-measures
+dataset: lausd_budget
+years: [2022, 2026]
+kind: source-conflict
+title: LAUSD school capacity differs by 250,000 seats between two sources
+description: >
+  The per-school operating-capacity file (2022) totals about 469,000 seats. FCMAT (Sept
+  2026) calculates 718,475 seats from the district's construction loading standards and
+  reports 481 of 738 host schools at or below 60% of capacity; the per-school file puts
+  118 campuses there.
+evidence: >
+  data/parquet lausd_capacity, latest year, joined to 2027-28 ECAST enrollment; FCMAT
+  fiscal health risk analysis, PDF pp. 11-12.
+handling: >
+  The budget game uses the per-school file, the only one with a number for each campus.
+  It is the more cautious of the two about free seats. The method page states both.

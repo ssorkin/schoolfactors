@@ -1,0 +1,74 @@
+# Links to LAUSD budget documents, collected by hand from the district pages named in
+# `page`. lausd.org refuses scripted requests, so the landing pages are opened in a
+# browser and the resulting file links recorded here. The district reposts files at new
+# addresses without notice (the 2027-28 SENI schedule moved within two weeks), so
+# re-collect from `page` whenever a file looks stale; manifests/lausd_budget.json holds
+# the checksum of what was actually downloaded.
+collected: 2026-12-16
+sources:
+  - page: https://schoolfiscalservices.lausd.org/apps/pages/20262027BD-3
+    base: https://media.edlio.net/23dda769/
+    files:
+      school_budget_2627_north.pdf: 682a90ff/86c25cfc/d87693c27987480ebfb3a9e8e6d4a27f
+      school_budget_2627_east.pdf: d9b98f58/86de0755/42eb42c437bb4cf5823bd7397ddcfb2c
+      school_budget_2627_south.pdf: 005c1365/7279507f/7e4c0cb021e7461fab9df2d6ebd0126e
+      school_budget_2627_west.pdf: 109c6dc5/4e008e6a/760ef323673c461abf515f9548bdc123
+      title1_2627.pdf: 81bb7d84/fbffab72/bc123fc600fa4ebea43390d5110a9e06
+      seni_2627.pdf: 005c1365/67859bca/35d837e0249b492dad4f5bbdfbe09148
+      nurse_2627.pdf: 60eb5fde/1fc8b47a/ef8530db64c544489709e25e0d724e14
+      psych_2627.pdf: 60eb5fde/1fc8b47a/9326ab34c8db4a40b66afcad1e6a9f56
+      abcs_of_norm.pdf: d6b28f87/6e7327c5/24d12fe87dc34967a0ce7a5b1a6cc7f0
+      item_costs_2627.pdf: d6b28f87/6c9685d9/cd3beb89178c4376b8288aab271fd411
+      benefit_rates_2627.pdf: 60eb5fde/1fc8b47a/742e9cc700ca4a949fae2334ffda75fa
+      rate_sheet_2627.xlsx: a44a57b1/b3035446/bb712a285aa84114a517d8baa2478524
+  - page: https://schoolfiscalservices.lausd.org/apps/pages/20272028BD
+    base: https://media.edlio.net/23dda769/
+    files:
+      title1_2728.pdf: 109c6dc5/282eab1f/bcd7184926bd4787a5de663625f93669
+      seni_2728.pdf: d6b28f87/e66c77cd/9f5f7d5b2cf24af39f10e470ff74b4a5
+      ecast_2728.xlsx: d9b98f58/ee5ce838/cb70b3d8cda0499db4184b5a38a5468e
+      rate_sheet_2728.xlsx: d6b28f87/dccd6d48/0abcda09c9bc4f31972eb0a62dd4c1db
+      nurse_2728.pdf: 60eb5fde/edfa36e5/f930584324394daea40c65bbc7f75fb7
+      psa_2728.pdf: 60eb5fde/edfa36e5/377ce40ca78c44bdb0163a33d2c659c7
+      psw_2728.pdf: 60eb5fde/edfa36e5/a8850d69b20c4e709e389b7d05689484
+      psych_2728.pdf: 60eb5fde/edfa36e5/2f6a7f96491d428fbfa7193767bb6ec2
+      class_size_2728.pdf: 109c6dc5/5b9728da/3e29427adb0d4cfea46e3d6f5e3aeecb
+      item_costs_2728.pdf: 005c1365/7279507f/284e129d76f74e55a6e06b9f9d6fe389
+      benefit_rates_2728.pdf: d9b98f58/73635356/abf86597ec7444ff874e6ab44b00e4d4
+      gfsp_manual_2728.pdf: 005c1365/c9839323/10a2f34c28264ea3a56b35564764783b
+      budget_memo_2728.pdf: 109c6dc5/5b9728da/40bb59d8a6884c7d80090b84cdc86405
+      ap_norm_2728.pdf: a44a57b1/b3035446/bba23960fa0d4a2684446a5a7ebcc79c
+      campus_supervision_norm_2728.pdf: d9b98f58/db222e43/61a236482e744102843f5d90de72fc85
+      staffing_elementary_2728.pdf: d6b28f87/513f3c90/3bd3fc1eb3594626a5fa76c96f5c99c8
+      staffing_middle_2728.pdf: d6b28f87/6e7327c5/8f4bd001e5474eb1946d91ab958a99a7
+      staffing_high_2728.pdf: d9b98f58/73635356/468e272aa3824e9ebe33dbd8a818525c
+      staffing_magnet_2728.pdf: 005c1365/19e93607/fc682d4bdc7c454eafd3227e09aa4b2c
+      training_2728.pdf: d9b98f58/9f9b7ae4/7dd3e301b65449bcada8953405988d37
+  - page: https://finance.lausd.org/apps/pages/index.jsp?uREC_ID=4420572&type=d&pREC_ID=2721918
+    base: https://media.edlio.net/1473a772/
+    files:
+      unaudited_actuals_2526.pdf: 3f5c3e0b/c12f4f04/c4c4ba16209040acad826ca9d387fd54
+      second_interim_2526.pdf: 4955755a/5b206b25/4917e38e8fa349f38fca155e75675bbc
+      first_interim_2526.pdf: bd095439/dab20319/528668b181994a38b4799fd377e7a3b8
+      adopted_budget_2526.pdf: 12671bc3/561e9810/9a7b29503cb94cb09be6d73c609cc6e1
+  - page: https://boe.lausd.org/
+    base: https://media.edlio.net/4e6ffa79/
+    files:
+      deck_first_interim_2526.pdf: 270fee4e/69d811df/007f8808dd624d4eb68dc8e70803585d
+      deck_fiscal_update_jan2026.pdf: e83f16be/c60ce36f/0d6adfb903ac4d96a7b296a4be952fb6
+      deck_fsp_may2026.pdf: 744e9d2e/c567ea81/3a514b46e63d4bc2a2d8a47caf6b128c
+      deck_budget_june2026.pdf: 6d62e6f9/f4efac9e/5c58cdfaf0154e968961434d06fbf690
+      deck_unaudited_actuals_sept2026.pdf: f461ca30/ad0ee9c5/03b50d05754340fea6fcf3c27389e7aa
+      fcmat_risk_analysis_sept2026.pdf: f461ca30/ad0ee9c5/64f92a90e589480ea7376f4bd937a528
+  - page: https://lao.ca.gov/Publications/Report/5214
+    base: https://lao.ca.gov/reports/2026/5214/
+    files:
+      lao_outlook_2728.pdf: 2027-28-Fiscal-Outlook-111826.pdf
+  - page: https://www.gettingdowntofacts.com/
+    base: https://www.gettingdowntofacts.com/sites/default/files/
+    files:
+      pearman_closures_2026.pdf: The%20Fiscal%20Consequences%20of%20School%20Closures%20in%20CA%20Evidence%20from%20a%20Statewide%20Synthetic%20Difference-in-Differences%20Design.pdf
+# Saved from a browser (no scripted download possible); found in data/raw/lausd_budget/.
+manual:
+  "Attachment A - 2026-27 First Interim Financial Report and MYPs.pdf": "https://lausd.legistar.com/View.ashx?M=F&ID=16198198&GUID=830DD914-0D27-4C84-95AB-00CCB590890B"
+  "Tab 32  BR 183 202627 First Interim Financial Report Presentation.pdf": "https://boe.lausd.org/home/showpublisheddocument/2644/639328388195000000"

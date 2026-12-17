@@ -31,3 +31,6 @@ export const getSchools = () => memo('schools', () => getJson('/data/lausd/schoo
 
 export const getBoundaries = (level) =>
   memo(`boundaries_${level}`, () => getJson(`/data/lausd/boundaries_${level}.geojson`));
+
+export const getBudgetSchools = () =>
+  memo('budget_schools', () => getJson('/data/lausd/budget_schools.json'));

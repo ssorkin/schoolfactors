@@ -1,0 +1,81 @@
+<script>
+	import { money, int } from '$lib/budget/format.js';
+	import { FY } from '$lib/budget/engine.js';
+	let { data } = $props();
+	const b = data.budget;
+	const A = b.assumptions;
+	const src = (id, page) => ({ ...b.sources[id], page });
+	const U = b.baseline.unrestricted;
+	const rows = [
+		['Starting balances, 2026-27 to 2028-29', U.unassigned.map((v) => money(v)).join(', '), 'reported', src('report', '58')],
+		['2029-30 balance', money(b.baseline.next_year.unassigned), 'reported', src('slides', 'slide 14')],
+		['2029-30 effect of each choice', 'Ongoing choices repeat their 2028-29 amount. One-time choices stop.', 'derived', src('report', '11-13')],
+		['2029-30 reserve requirement', `Held at the 2028-29 amount, ${money(b.baseline.standard[2])}`, 'derived', src('report', '57-61')],
+		['Plan amounts and status', `Two stabilization plans, ${b.plan.length} lines`, 'reported', src('slides', 'slides 20-21')],
+		['Positions by job, fund and school', 'One budget page per school. Every page adds up to its printed totals.', 'reported', src('school_budgets')],
+		['Average cost per position', 'Budgeted dollars divided by positions', 'derived', src('school_budgets')],
+		['Cost of laid-off teachers', `Lowest salary steps first. The first step costs ${Math.round(100 * b.teacher_steps.steps[0].ratio)}% of the average teacher, and the cost rises as cuts go deeper. Salary step stands in for seniority, though it also credits some outside experience. Headcounts are from 2024-25, when the schedule had eight education levels. The 2027-28 schedule has six, so levels are matched by position. Pay differs by about 8% across levels at the same step.`, 'derived', src('j90')],
+		['Cost of laid-off administrators, counselors and librarians', 'Lowest step on the 2027-28 rate sheet. Jobs without a clear schedule use the average.', 'derived', src('budget_dev')],
+		['Central office position', `$${int((A.central_position.savings / A.central_position.positions) * 1e6)}, from about 400 positions and $73.5M`, 'derived', src('slides', 'slide 18')],
+		['Furlough day', money(A.furlough_day.value), 'reported', src('slides', 'slide 21')],
+		['Furlough split by employee group', 'By share of unrestricted salaries', 'derived', src('report', '58')],
+		['Penalty for days below 180', '0.56% of formula funding per day, up to five days', 'derived', src('ec46208')],
+		['Formula funding and attendance', 'The state uses the greatest of this year, last year or a three-year average. While enrollment falls, that is the three-year average. Affiliated charters use the current year.', 'derived', src('report', '14-17')],
+		['Check: one point of attendance', 'The game gives about $21M in 2027-28 and $42M in 2028-29 for non-charter schools. The district says $21M and $41M.', 'derived', src('report', '11')],
+		['Teaching cost per student', `$${int(b.teaching.cost_per_student)} on unrestricted funds`, 'derived', src('school_budgets')],
+		['Staffing tables for closures', 'Principals, office staff, counselors and campus aides by enrollment', 'reported', src('budget_dev')],
+		['School enrollment, 2027-28', `${int(b.teaching.enrollment_2028)} across 712 campuses, down from ${int(b.teaching.enrollment_2027)} this fall. Held flat after that.`, 'reported', src('budget_dev')],
+		['Utilities per school', `${money(A.utilities.value)} spread by number of seats. Offices use some of it, so this is a little high.`, 'derived', src('report', '15')],
+		['Parcel tax', '16 cents per square foot for $500M, scaled up or down', 'derived', src('measure_ee')],
+		['Departures, moving costs, bus costs, lease income, empty-building costs, attrition', 'Not published by the district', 'your setting', null]
+	];
+	const conflicts = [
+		'Enrollment: the budget report uses 363,211 and 351,022. The slides from the same meeting use 355,941 and 340,280. The game starts from the report.',
+		`Seats: the per-school file the game uses (2022) totals about 469,000. A 2026 state fiscal review counted ${int(A.capacity.seats)}, using a different measure, and found ${A.capacity.under_60} campuses at or below 60% full. By that count, schools are emptier than shown here.`,
+		'This year\'s cost-of-living increase: one table in the report says 1.04% and its text says 4.31%. The game does not change 2026-27, so neither is used.',
+		'Redevelopment money: the plan uses $299M in 2027-28, but the slides show $264M available by the end of that year.'
+	];
+</script>
+
+<svelte:head><title>LAUSD budget game: sources and method — SchoolFactors</title></svelte:head>
+<p><a href="/lausd/budget">← Back to the game</a></p>
+<h2>Sources and method</h2>
+<p>The game starts from the district's First Interim report of December 15, 2026. Change nothing and it returns the district's own balances. Each choice adds or subtracts dollars from that starting point.</p>
+<p>The legal test compares available reserves with 1% of General Fund spending. Available reserves are the unassigned balance, the required reserve, and whatever is left in Fund 17. Missing the test this year or next year is rated Negative, and missing it in the year after is Qualified (<a href={b.sources.ec42131.url}>Education Code 42131</a>).</p>
+
+<h3>Numbers and where they come from</h3>
+<p><b>Reported</b> is printed in the source. <b>Derived</b> is arithmetic on reported numbers. <b>Your setting</b> has no published figure.</p>
+<div class="scroll"><table>
+	<thead><tr><th>What</th><th>Value or rule</th><th>Type</th><th>Source</th></tr></thead>
+	<tbody>{#each rows as [a, v, t, s]}<tr><th scope="row">{a}</th><td>{v}</td><td>{t}</td><td>{#if s}<a href={s.url}>{s.title}</a>{s.page ? `, ${/slide/.test(s.page) ? '' : 'p. '}${s.page}` : ''}{:else}—{/if}</td></tr>{/each}</tbody>
+</table></div>
+
+<h3>Where the sources disagree</h3>
+<ul>{#each conflicts as c}<li>{c}</li>{/each}</ul>
+
+<h3>Rules the game follows</h3>
+<ul>
+	<li>Preliminary layoff notices are due March 15 (<a href={b.sources.ec44949.url}>44949</a>) and final ones before May 15, newest employees first (<a href={b.sources.ec44955.url}>44955</a>). If funding per student rises less than 2%, the law allows layoffs until August 15 (<a href={b.sources.ec44955_5.url}>44955.5</a>).</li>
+	<li>Proceeds from selling a school site go to buildings or major maintenance (<a href={b.sources.ec17462.url}>17462</a>), so the game leaves them out.</li>
+	<li>The state's closure review applies to districts with a state loan, trustee or administrator (<a href={b.sources.ec41329.url}>41329</a>). The Attorney General recommends it for every district.</li>
+</ul>
+
+<h3>What the game leaves out</h3>
+<ul>
+	<li>Effects on learning, safety, approval or strikes. There is no measured basis here for putting a number on them.</li>
+	<li>How families choose. Students go where you send them, and the departure rate is yours to set.</li>
+	<li>Unemployment costs and severance after layoffs, and any limits on cutting special education spending.</li>
+	<li>Changes to 2026-27. That year's budget is already being spent.</li>
+	<li>Any detail behind the district's 2029-30 figure. It published only the balance and an enrollment forecast.</li>
+</ul>
+<h3>Every source</h3>
+<ul>{#each Object.values(b.sources) as s}<li><a href={s.url}>{s.title}</a></li>{/each}</ul>
+<p>{FY[2028]} position counts use 2026-27 school budgets, because 2027-28 school budgets are not posted yet.</p>
+
+<style>
+	p, li { max-width: 48rem; }
+	.scroll { overflow-x: auto; }
+	table { border-collapse: collapse; font-size: 0.87rem; }
+	th, td { text-align: left; vertical-align: top; padding: 0.4rem 0.9rem 0.4rem 0; border-bottom: 1px solid #f0eadf; font-weight: 500; }
+	td { font-weight: 400; }
+</style>

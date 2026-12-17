@@ -1092,6 +1092,118 @@ def check_enrollment_doc_validation() -> list[Finding]:
     return findings
 
 
+# LAUSD General Fund figures printed in district documents, in dollars, against which the
+# state's SACS file is checked: (year, what, SQL condition, printed, source).
+SACS_PRINTED = (
+    (2024, "special education transfer", "resource = '6500' AND object BETWEEN '8980' AND '8999'",
+     957_117_331, "FCMAT risk analysis, table 3"),
+    (2025, "special education transfer", "resource = '6500' AND object BETWEEN '8980' AND '8999'",
+     1_156_681_427, "FCMAT risk analysis, table 3"),
+    (2025, "unrestricted ending balance", "resource < '2000' AND object BETWEEN '9710' AND '9790'",
+     3_568_205_326, "2025-26 unaudited actuals, July 1 balance"),
+    (2025, "restricted ending balance", "resource >= '2000' AND object BETWEEN '9710' AND '9790'",
+     889_657_276, "2025-26 unaudited actuals, July 1 balance"),
+)
+
+
+def _sacs_against_district() -> list[Finding]:
+    con = _con()
+    if not con.execute(
+        "SELECT count(*) FROM duckdb_views() WHERE view_name = 'sacs_gl_raw'"
+    ).fetchone()[0]:
+        con.close()
+        return []
+    out = []
+    for year, what, cond, printed, source in SACS_PRINTED:
+        got = con.execute(
+            "SELECT sum(value) FROM sacs_gl_raw WHERE county = '19' AND district = '64733' "
+            f"AND school_code = '0000000' AND fund = '01' AND year = {year} AND {cond}"
+        ).fetchone()[0]
+        off = (got or 0) - printed
+        out.append(
+            Finding(
+                "lausd_budget",
+                "anomaly" if abs(off) > 1_000 else "info",
+                year,
+                None,
+                f"SACS {what} ${got or 0:,.0f}, {off:+,.0f} from {source}",
+            )
+        )
+    con.close()
+    return out
+
+
+def check_lausd_budget() -> list[Finding]:
+    """LAUSD budget documents against their own printed totals and against each other."""
+    con = _con()
+    views = {r[0] for r in con.execute("SELECT view_name FROM duckdb_views()").fetchall()}
+    need = {f"lausd_budget_{t}_raw" for t in ("school_header", "seni", "ecast")}
+    if not need <= views:
+        con.close()
+        return [
+            Finding(
+                "lausd_budget",
+                "info",
+                None,
+                None,
+                "LAUSD budget documents not ingested yet — run `sf acquire --dataset "
+                "lausd_budget` then `sf ingest --dataset lausd_budget`",
+            )
+        ]
+    pages, bad = con.execute(
+        "SELECT count(*), count(*) FILTER (NOT ties) FROM lausd_budget_school_header_raw"
+    ).fetchone()
+    examples = [
+        f"{cc} {name} ({src} p.{page})"
+        for cc, name, src, page in con.execute(
+            "SELECT cost_center, school, source_file, page FROM lausd_budget_school_header_raw "
+            "WHERE NOT ties LIMIT 10"
+        ).fetchall()
+    ]
+    seni = con.execute(
+        "SELECT year, sum(allocation) FROM lausd_budget_seni_raw GROUP BY 1 ORDER BY 1"
+    ).fetchall()
+    ecast = dict(
+        con.execute("SELECT kind, sum(enrollment) FROM lausd_budget_ecast_raw GROUP BY 1").fetchall()
+    )
+    con.close()
+    out = [
+        Finding(
+            "lausd_budget",
+            "anomaly" if bad else "info",
+            2027,
+            None,
+            f"{pages:,} School Budget Summary pages; {bad} do not add up to their printed totals",
+            {"examples": examples},
+        )
+    ]
+    printed = {2027: 601_000_000, 2028: 80_000_000}  # grand total line of each SENI PDF
+    for year, total in seni:
+        off = total - printed[year]
+        out.append(
+            Finding(
+                "lausd_budget",
+                "anomaly" if abs(off) > 1_000 else "info",
+                year,
+                None,
+                f"SENI school allocations add to ${total:,}, {off:+,} from the printed total",
+            )
+        )
+    out += _sacs_against_district()
+    now, nxt = ecast["norm_day_2627"], ecast["ecast_2728"]
+    out.append(
+        Finding(
+            "lausd_budget",
+            "warning",
+            2028,
+            None,
+            f"ECAST forecasts {nxt:,.0f} students, {100 * (nxt / now - 1):.1f}% from "
+            f"{now:,.0f} on Norm Day (known_issues/lausd-budget-enrollment-paths.yaml)",
+        )
+    )
+    return out
+
+
 ALL_CHECKS = [
     check_row_counts,
     check_participation,
@@ -1109,4 +1221,5 @@ ALL_CHECKS = [
     check_enrollment_siting,
     check_enrollment_lausd_regression,
     check_enrollment_doc_validation,
+    check_lausd_budget,
 ]
