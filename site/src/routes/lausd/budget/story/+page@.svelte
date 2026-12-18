@@ -5,6 +5,7 @@
 	import * as B from '$lib/budget/engine.js';
 	import * as S from '$lib/budget/story.js';
 	import { money, int } from '$lib/budget/format.js';
+	import { gameId, recorder } from '$lib/budget/telemetry.js';
 	import { getBudgetSchools } from '$lib/district/lausdData.js';
 	import StoryChart from '$lib/budget/StoryChart.svelte';
 	import Schoolhouse from '$lib/budget/Schoolhouse.svelte';
@@ -25,6 +26,8 @@
 	let saved = $state(null);
 	let stage = $state();
 	let mounted = $state(false);
+	let game = gameId();
+	const send = recorder(() => game);
 
 	let ready = $derived(schools.length > 0);
 	let steps = $derived(ready ? S.trace(data, schools, $state.snapshot(picks)) : []);
@@ -68,26 +71,40 @@
 		rolling = face();
 		const t = setInterval(() => { if (++n >= 12) { clearInterval(t); land(); } else rolling = face(); }, 90);
 	}
+	/** Record the scene just arrived at, if it is a ruling or an ending. */
+	function arrived() {
+		if (!step || pos < 0) return;
+		const s = step.scene;
+		if (s.kind !== 'verdict') return;
+		send('verdict', { s: s.id, r: step.verdict });
+		if (over || ended) send('end', { s: s.id, r: step.verdict, picks: steps.filter((x) => x.pick).map((x) => x.pick.id).join('.'), roll: picks.parcelRoll });
+	}
 	function go(n) {
 		pos = n;
 		tick().then(() => {
+			arrived();
 			stage?.scrollTo(0, 0);
 			stage?.querySelector('h1, h2')?.focus({ preventScroll: true });
 		});
 	}
-	const next = () => go(pos + 1);
+	function look() { send('peek', { s: step?.scene.id ?? 'intro' }); peek = true; }
+	function next() {
+		if (step?.pick) send('pick', { s: step.scene.id, o: step.pick.id, roll: step.pick.roll ? picks.parcelRoll : undefined });
+		go(pos + 1);
+	}
 	function back() {
 		if (pos <= 0) { intro = INTRO - 1; go(-1); } else go(pos - 1);
 	}
 	function slide(n) { intro = n; go(-1); }
 	/** Back to the last question answered, so the player can try another answer. */
 	function rewind() {
+		send('rewind', { s: step.scene.id });
 		let p = pos - 1;
 		while (p > 0 && steps[p].scene.kind !== 'choice') p--;
 		go(Math.max(0, p));
 	}
-	function restart() { picks = {}; intro = 0; go(-1); }
-	function resume() { picks = saved.picks; saved = null; tick().then(() => go(Math.max(0, steps.length - 1))); }
+	function restart() { send('restart', { s: step?.scene.id }); game = gameId(); picks = {}; intro = 0; go(-1); }
+	function resume() { picks = saved.picks; if (saved.id) game = saved.id; saved = null; send('resume'); tick().then(() => go(Math.max(0, steps.length - 1))); }
 
 	// Count day: what the fall looked like.
 	let fall = $derived.by(() => {
@@ -122,15 +139,16 @@
 	$effect(() => {
 		const p = $state.snapshot(picks);
 		if (!mounted || !Object.keys(p).length) return;
-		try { localStorage.setItem(KEY, JSON.stringify({ picks: p })); } catch { /* private mode */ }
+		try { localStorage.setItem(KEY, JSON.stringify({ picks: p, id: game })); } catch { /* private mode */ }
 	});
 	onMount(() => {
 		document.documentElement.style.overflow = 'hidden';
 		try {
 			const x = JSON.parse(localStorage.getItem(KEY));
-			if (x?.picks && typeof x.picks === 'object' && Object.keys(x.picks).length) saved = { picks: x.picks };
+			if (x?.picks && typeof x.picks === 'object' && Object.keys(x.picks).length) saved = { picks: x.picks, id: typeof x.id === 'string' && /^[0-9a-f]{12}$/.test(x.id) ? x.id : null };
 		} catch { /* nothing saved */ }
 		mounted = true;
+		send('open');
 		getBudgetSchools().then((s) => (schools = s)).catch(() => (failed = true));
 		return () => (document.documentElement.style.overflow = '');
 	});
@@ -154,7 +172,7 @@
 				<span class="post end" aria-hidden="true">🏁</span>
 			</div>
 		{:else}<span class="road none"></span>{/if}
-		<button type="button" class="bank" onclick={() => (peek = true)} aria-label="Peek at the forecast. {years.map((w) => `${w.fy}: ${money(w.value)}, ${WORD[w.level]}`).join('. ')}">
+		<button type="button" class="bank" onclick={() => look()} aria-label="Peek at the forecast. {years.map((w) => `${w.fy}: ${money(w.value)}, ${WORD[w.level]}`).join('. ')}">
 			{#each years as w (w.fy)}<span class="chip {w.level}"><small>{w.short}</small>{MARK[w.level]}</span>{/each}
 			<span class="peek">Peek at the forecast</span>
 		</button>
@@ -200,7 +218,7 @@
 				<p>The three boxes at the top show where each year ends. Tap them any time to see the forecast.</p>
 				<div class="row">
 					<button type="button" class="ghost" onclick={() => slide(2)}>← Back</button>
-					<button type="button" class="go" onclick={() => go(0)} disabled={!ready}>{ready ? 'Take your seat →' : failed ? 'Could not load the schools' : 'Loading the schools…'}</button>
+					<button type="button" class="go" onclick={() => { send('start'); go(0); }} disabled={!ready}>{ready ? 'Take your seat →' : failed ? 'Could not load the schools' : 'Loading the schools…'}</button>
 				</div>
 			{/if}
 			<div class="dots" aria-hidden="true">{#each Array(INTRO) as _, i}<i class:on={i === intro}></i>{/each}</div>
@@ -256,7 +274,7 @@
 				<div class="row">
 					<button type="button" class="go" onclick={rewind}>↩ Take back your last decision</button>
 					<button type="button" class="ghost" onclick={restart}>Start over</button>
-					<button type="button" class="ghost" onclick={() => (peek = true)}>See what went wrong</button>
+					<button type="button" class="ghost" onclick={() => look()}>See what went wrong</button>
 				</div>
 
 			{:else if ended}

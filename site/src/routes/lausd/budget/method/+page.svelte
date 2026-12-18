@@ -117,6 +117,7 @@
 	<li><b>Layoffs.</b> Cuts beyond the district's plan stop at what contracts and staffing rules allow, as in the full game with contracts locked. The deepest choice in March 2027 also makes the layoffs the plan had set for 2028-29 a year early. A March question is left out when there is nothing left to decide. Decisions are made at the March 15 scene for each year, so there is no separate count of notices.</li>
 	<li><b>Class size.</b> The one choice is two more students per class in every grade from 2028-29.</li>
 	<li><b>Closures.</b> The player picks a yearly savings target ($30M, $60M or $120M) and one of the full game's five policies. All other closure settings are the full game's defaults.</li>
+	<li><b>What the story records.</b> The story sends each answer, each county ruling and the ending to this site's own server, with a random code for that playthrough, so we can see which choices people make and where they stop. It uses no cookies and no outside service. The server's log also holds the visitor's address and browser, as it does for every page. Nothing is sent when the browser asks not to be tracked. The full simulator records nothing.</li>
 </ul>
 
 <h3>Rules the game follows</h3>
