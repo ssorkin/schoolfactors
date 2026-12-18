@@ -29,7 +29,7 @@ test('the story starts from the same numbers as the full game', () => {
 });
 
 test("taking the district's plan at every step ends in county hands", () => {
-	const { steps, result } = play(prefer('budget', 'district', 'plan', 'none', 'full', 'd5', 'yes', 'keep', 'no'));
+	const { steps, result } = play(prefer('budget', 'district', 'plan', 'none', 'full', 'd5', 'holidays', 'yes', 'keep', 'no'));
 	assert.deepEqual(verdicts(steps), ['negative', 'over']);
 	assert.equal(steps.at(-1).scene.id, 'adopt1');
 	assert.ok(result.available[2] < 0);
@@ -42,8 +42,10 @@ test('refusing every cut ends the story at the first budget', () => {
 
 test('the story can be won', () => {
 	const { steps, state, result } = play((step) => step.options.at(-1));
-	assert.equal(verdicts(steps).at(-1), 'win');
+	assert.equal(verdicts(steps).at(-1), 'positive');
+	assert.equal(steps.at(-1).scene.id, 'adopt2');
 	assert.ok(result.pass.every(Boolean));
+	assert.ok(S.horizon(result, 2).every((w) => w.level === 'ok'));
 	assert.ok(S.countsOn(data, state, result).some((c) => c.includes('voters')));
 });
 
@@ -80,17 +82,38 @@ test('a changed early answer is replayed through later ones', () => {
 	assert.ok(B.run(data, schools, b.at(-1).before).available[3] > B.run(data, schools, a.at(-1).before).available[3]);
 });
 
-test('verdicts follow the reserve test', () => {
-	const r = (available) => ({ available: [0, ...available], standard: [0, 100, 100, 100] });
+test('verdicts follow the reserve test over a rolling three years', () => {
+	const r = (available, effects = []) => ({ available: [0, ...available], standard: [0, 100, 100, 100], effects });
 	assert.equal(S.verdict(r([-1, 500, 500]), 0), 'over');
 	assert.equal(S.verdict(r([50, 500, 500]), 0), 'negative');
 	assert.equal(S.verdict(r([500, 50, 500]), 0), 'negative');
 	assert.equal(S.verdict(r([500, 500, -5]), 0), 'qualified');
 	assert.equal(S.verdict(r([500, 500, 500]), 0), 'positive');
-	assert.equal(S.verdict(r([-900, 500, -5]), 1), 'negative');
 	assert.equal(S.verdict(r([-900, -1, 500]), 1), 'over');
-	assert.equal(S.verdict(r([0, 0, 50]), 2), 'watch');
-	assert.equal(S.verdict(r([0, 0, 100]), 2), 'win');
+	// Past 2029-30, each year repeats that year's change.
+	assert.deepEqual(S.outlook(r([900, 700, 400])).available, [900, 700, 400, 100, -200]);
+	assert.equal(S.verdict(r([900, 700, 400]), 1), 'positive'); // 2030-31 ends right at the minimum
+	assert.equal(S.verdict(r([900, 700, 350]), 1), 'qualified'); // 2030-31 ends at 0, under the minimum
+	assert.equal(S.verdict(r([900, 90, 500]), 1), 'negative'); // 2029-30 itself is under the minimum
+	assert.equal(S.verdict(r([900, 700, 400]), 2), 'qualified'); // 2031-32 runs out
+	assert.equal(S.verdict(r([900, 700, 650]), 2), 'positive');
+	assert.equal(S.verdict(r([900, 100, 50]), 2), 'negative');
+	// A cost that happens once in 2029-30 doesn't repeat.
+	assert.deepEqual(S.outlook(r([900, 700, 400], [{ oneTime: true, d: [0, 0, -300] }])).available.slice(3), [400, 400]);
+});
+
+test('the deepest cut leaves no layoff question for later years', () => {
+	const base = { families: 'budget', cola0: 'district' };
+	const deep = play((step) => step.options.find((o) => o.id === { ...base, layoffs0: 'max' }[step.scene.id]) ?? step.options.find((o) => ['none', 'full', 'd5', 'holidays', 'yes', 'keep', 'district'].includes(o.id)) ?? step.options[0]);
+	assert.deepEqual(deep.steps.filter((s) => s.scene.id.startsWith('layoffs')).map((s) => s.scene.id), ['layoffs0']);
+	const plan = S.trace(data, schools, { ...base, layoffs0: 'plan', close0: 'none', cra: 'full', furlough: 'd2', premium: 'yes', classsize: 'keep', cola1: 'district' });
+	assert.equal(plan.at(-1).scene.id, 'layoffs1');
+	// It makes the plan's 2028-29 layoffs a year early, and no position is cut twice.
+	const first = S.trace(data, schools, base).at(-1);
+	const max = first.options.find((o) => o.id === 'max').apply(first.before);
+	assert.equal(B.planLayoffs(data, max, 1).amount, 0);
+	assert.ok(B.planLayoffs(data, max, 0).amount > B.planLayoffs(data, first.before, 0).amount + 90);
+	assert.ok(first.options.every((o) => o.text && !/NaN|undefined/.test(o.text)));
 });
 
 test('unpaid days past two ask where they come from, and a shorter year pays the penalty', () => {

@@ -32,17 +32,18 @@
 	let state = $derived(step ? step.after : S.start());
 	let result = $derived(B.run(data, schools, state));
 	let before = $derived(step ? B.run(data, schools, step.before) : result);
-	let levels = $derived([0, 1, 2].map((y) => S.level(result, y)));
 	let ctx = $derived(step && { data, schools, state: step.before, picks });
 	let cards = $derived(step?.options ? step.options.map((o) => {
 		const r = B.run(data, schools, o.apply(step.before));
-		return { o, end: r.available[3], levels: [0, 1, 2].map((y) => S.level(r, y)) };
+		return { o, end: r.available[3], years: S.horizon(r, step.scene.y) };
 	}) : []);
 	let delta = $derived(result.available[3] - before.available[3]);
 	let over = $derived(step?.verdict === 'over');
-	let ended = $derived(step?.verdict === 'win' || step?.verdict === 'watch');
+	let ended = $derived(step?.scene.id === 'adopt2' && !over);
 	let progress = $derived(step ? (S.SCENES.indexOf(step.scene) + 1) / S.SCENES.length : 0);
 	let y = $derived(step?.scene.y ?? 0);
+	// The three years the county will look at next June.
+	let years = $derived(S.horizon(result, y));
 	let start0 = B.run(data, [], S.start());
 	const U = data.baseline.unrestricted;
 
@@ -142,8 +143,8 @@
 				<span class="post end" aria-hidden="true">🏁</span>
 			</div>
 		{:else}<span class="road none"></span>{/if}
-		<button type="button" class="bank" onclick={() => (peek = true)} aria-label="Peek at the forecast. {[0, 1, 2].map((i) => `${fy(i)}: ${money(result.available[i + 1])}, ${WORD[levels[i]]}`).join('. ')}">
-			{#each levels as l, i}<span class="chip {l}"><small>'{String(YEARS[i]).slice(2)}</small>{MARK[l]}</span>{/each}
+		<button type="button" class="bank" onclick={() => (peek = true)} aria-label="Peek at the forecast. {years.map((w) => `${w.fy}: ${money(w.value)}, ${WORD[w.level]}`).join('. ')}">
+			{#each years as w (w.fy)}<span class="chip {w.level}"><small>{w.short}</small>{MARK[w.level]}</span>{/each}
 			<span class="peek">Peek at the forecast</span>
 		</button>
 	</header>
@@ -208,13 +209,13 @@
 							<span class="tag">{c.o.tag}</span>
 							<span class="text">{c.o.text}</span>
 							<span class="ends">
-								<span class="pips" aria-label={c.levels.map((l, i) => `${fy(i)}: ${WORD[l]}`).join(', ')}>{#each c.levels as l, i}<span class="chip {l}"><small>'{String(YEARS[i]).slice(2)}</small>{MARK[l]}</span>{/each}</span>
+								<span class="pips" aria-label={c.years.map((w) => `${w.fy}: ${WORD[w.level]}`).join(', ')}>{#each c.years as w (w.fy)}<span class="chip {w.level}"><small>{w.short}</small>{MARK[w.level]}</span>{/each}</span>
 								<span>2029-30 ends at <b>{money(c.end)}</b></span>
 							</span>
 						</button>
 					{/each}
 				</div>
-				<p class="legend"><span class="chip ok">✓</span> enough in the bank <span class="chip low">!</span> below the legal minimum <span class="chip out">✕</span> out of money, at the end of each school year</p>
+				<p class="legend"><span class="chip ok">✓</span> enough in the bank <span class="chip low">!</span> below the legal minimum <span class="chip out">✕</span> out of money, at the end of each school year{y ? `. Nobody has published figures past 2029-30, so later years repeat that year's gap.` : ''}</p>
 				<p class="said" aria-live="polite">
 					{#if step.pick}{Math.abs(delta) < 0.5 ? 'That leaves 2029-30 where it was.' : `That ${delta > 0 ? 'adds' : 'takes'} ${money(Math.abs(delta))} ${delta > 0 ? 'to' : 'from'} where 2029-30 ends.`}{:else}&nbsp;{/if}
 				</p>
@@ -238,7 +239,7 @@
 				<p class="stamp out">Game over</p>
 				<h2 tabindex="-1">The county takes over</h2>
 				<p>Your {failYear} budget ends the year <b>{money(loan)} in the red</b>. The district can't pay its bills without an emergency loan from the state, and a state loan comes with outside control.</p>
-				<p>When the loan is more than twice the district's required cushion, about {money(2 * result.standard[y + 1])}, state law hands every power of the school board to the county superintendent, who appoints an administrator to run the district. The elected board can only give advice. The district's superintendent loses the job.{#if loan > 2 * result.standard[y + 1]} Your loan would be well past that line.{/if}</p>
+				<p>When the loan is more than twice the district's required cushion, about {money(2 * result.standard[y + 1])}, state law hands every power of the school board to the county superintendent, who appoints an administrator to run the district. The elected board can only give advice. The district's superintendent loses the job.{#if loan > 2 * result.standard[y + 1]}{' '}Your loan would be well past that line.{/if}</p>
 				<p class="fine">Education Code <a href={data.sources.ec41326?.url ?? data.sources.ec42131.url}>41326</a>.</p>
 				<div class="row">
 					<button type="button" class="go" onclick={rewind}>↩ Take back your last decision</button>
@@ -247,17 +248,25 @@
 				</div>
 
 			{:else if ended}
-				{#if step.verdict === 'win'}
+				{#if step.verdict === 'positive'}
 					<div class="confetti" aria-hidden="true">{#each CONFETTI as c}<i style="left:{c.left}%;animation-delay:{c.delay}s;background:{c.hue};--spin:{c.spin}"></i>{/each}</div>
 					<p class="stamp ok">Solvent</p>
 					<h2 tabindex="-1">The doors stay open</h2>
-					<p>Your 2029-30 budget ends with <b>{money(result.available[3])}</b> in the bank, above the legal minimum. The board keeps its gavel.</p>
+					<p>Your 2029-30 budget ends with <b>{money(result.available[3])}</b> in the bank, and the county sees enough for the two years after that. The board keeps its gavel.</p>
+				{:else if step.verdict === 'qualified'}
+					<p class="stamp low">Qualified</p>
+					<h2 tabindex="-1">Open, with a warning</h2>
+					<p>Your budget works for {years[0].fy} and {years[1].fy}. But the county looks three years out, and in {years[2].fy} the district {years[2].level === 'out' ? `runs out of money, ${money(-years[2].value)} short` : 'drops below its legal minimum'}. The county puts its doubts in writing, and the next board inherits the problem.</p>
 				{:else}
-					<p class="stamp low">Hanging on</p>
+					<p class="stamp out">County steps in</p>
 					<h2 tabindex="-1">Open, but on a short leash</h2>
-					<p>You reach the end of 2029-30 with <b>{money(result.available[3])}</b> in the bank. That's less than the {money(result.standard[3])} the state requires, so the county keeps a hand on your budget.</p>
+					<p>{#if years[0].level === 'low'}You end {years[0].fy} with <b>{money(years[0].value)}</b> in the bank, less than the {money(years[0].min)} the state requires.{:else}You end {years[0].fy} with <b>{money(years[0].value)}</b> in the bank. But the county looks three years out, and in {years[1].fy} the district {years[1].level === 'out' ? `runs out of money, ${money(-years[1].value)} short` : 'drops below its legal minimum'}.{/if} The county superintendent can rewrite parts of your budget and cancel board decisions that cost money.</p>
 				{/if}
-				{#if result.annual2030 < -100}<p>One warning: in 2029-30 you still spend {money(-result.annual2030)} more than you take in. The gap comes back.</p>{/if}
+				<div class="statement" aria-label="Where each year ends">
+					{#each years as w (w.fy)}<div class={w.level}><small>{w.fy}{w.projected ? ', if the gap repeats' : ''}</small><b>{money(w.value)}</b><span>{MARK[w.level]} {WORD[w.level]}</span></div>{/each}
+				</div>
+				{#if step.verdict !== 'positive'}<p>The gap between money in and money out in 2029-30 is {money(-S.outlook(result).step)} a year. Nobody has published figures for later years, so the story repeats it.</p>{/if}
+				{#if step.verdict === 'positive' && S.outlook(result).step < -100}<p>One warning: you still spend {money(-S.outlook(result).step)} a year more than you take in. Your savings cover it through 2031-32, and not forever.</p>{/if}
 				<div class="report">
 					<h3>What it took</h3>
 					<dl>
@@ -287,14 +296,14 @@
 				{#if step.verdict === 'positive'}
 					<p>It can. Your budget keeps enough in the bank in every year the county looks at.</p>
 				{:else if step.verdict === 'qualified'}
-					<p>{fy(0)} and {fy(1)} work. In {fy(2)} the district {levels[2] === 'out' ? `runs out of money, ${money(-result.available[3])} short` : 'drops below its legal minimum'}. The county puts its doubts in writing and can send in a fiscal expert.</p>
-					<p>You have two more budgets to fix it.</p>
+					<p>{years[0].fy} and {years[1].fy} work. In {years[2].fy} the district {years[2].level === 'out' ? `runs out of money, ${money(-years[2].value)} short` : 'drops below its legal minimum'}. The county puts its doubts in writing and can send in a fiscal expert.</p>
+					<p>You have {y ? 'one more budget' : 'two more budgets'} to fix it.</p>
 				{:else}
-					<p>{#if levels[y] === 'low'}{fy(y)} ends with {money(result.available[y + 1])}, less than the {money(result.standard[y + 1])} the state requires.{:else}{fy(y)} works. {fy(y + 1)} doesn't: the district {levels[y + 1] === 'out' ? `runs out of money, ${money(-result.available[y + 2])} short` : 'drops below its legal minimum'}.{/if}</p>
-					<p>The county superintendent can now rewrite parts of your budget and cancel board decisions that cost money. You still hold the gavel. {levels[y + 1] === 'out' ? `If ${fy(y + 1)} still runs dry when you adopt next June's budget, you won't.` : ''}</p>
+					<p>{#if years[0].level === 'low'}{years[0].fy} ends with {money(years[0].value)}, less than the {money(years[0].min)} the state requires.{:else}{years[0].fy} works. {years[1].fy} doesn't: the district {years[1].level === 'out' ? `runs out of money, ${money(-years[1].value)} short` : 'drops below its legal minimum'}.{/if}</p>
+					<p>The county superintendent can now rewrite parts of your budget and cancel board decisions that cost money. You still hold the gavel. {years[1].level === 'out' ? `If ${years[1].fy} still runs dry when you adopt next June's budget, you won't.` : ''}</p>
 				{/if}
 				<div class="statement" aria-label="Where each year ends">
-					{#each levels as l, i}<div class={l}><small>{fy(i)}</small><b>{money(result.available[i + 1])}</b><span>{MARK[l]} {WORD[l]}</span></div>{/each}
+					{#each years as w (w.fy)}<div class={w.level}><small>{w.fy}{w.projected ? ', if the gap repeats' : ''}</small><b>{money(w.value)}</b><span>{MARK[w.level]} {WORD[w.level]}</span></div>{/each}
 				</div>
 				<div class="row"><button type="button" class="ghost" onclick={back}>← Back</button><button type="button" class="go" onclick={next}>Continue →</button></div>
 			{/if}
@@ -310,6 +319,7 @@
 				<h3>The forecast{ledger.length ? ', with your choices so far' : ''}</h3>
 				<StoryChart {result} />
 				<p>Money left in the bank at the end of each school year. The state requires at least {money(result.standard[1])}.</p>
+				<p>The county looks three years ahead, and nobody has published figures past 2029-30. If that year's gap of {money(-S.outlook(result).step)} repeats, 2030-31 ends at <b>{money(S.outlook(result).available[3])}</b> and 2031-32 at <b>{money(S.outlook(result).available[4])}</b>.</p>
 				{#if ledger.length}
 					<h4>Your choices</h4>
 					<table>

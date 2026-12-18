@@ -15,17 +15,34 @@ const pct = (v) => `${Number.isInteger(v) ? v : v.toFixed(2)}%`;
  * formula, as they do at the district every fall. */
 export const start = () => ({ ...B.newState('district'), staffFollows: true });
 
-/** 'ok', 'low' (under the 1% minimum) or 'out' (money gone) at the end of year index y. */
-export const level = (result, y) => (result.available[y + 1] < 0 ? 'out' : result.available[y + 1] < result.standard[y + 1] ? 'low' : 'ok');
+/** Money left and the minimum for five years: the engine's three, then 2030-31 and 2031-32.
+ * Nobody has published figures for those two, so each repeats 2029-30's gap between money
+ * in and money out, leaving out anything that happens only once. */
+export function outlook(result) {
+	const a = result.available.slice(1), s = result.standard.slice(1);
+	const once = sum((result.effects ?? []).filter((e) => e.oneTime).map((e) => e.d[2]));
+	const step = a[2] - a[1] - once;
+	return { available: [...a, a[2] + step, a[2] + 2 * step], standard: [...s, s[2], s[2]], step };
+}
+const label = (y) => `${2027 + y}-${String(2028 + y).slice(2)}`;
+/** The three years the county looks at when the board adopts the budget for year index y:
+ * [{fy, short, value, min, level}], level 'ok', 'low' (under the 1% minimum) or 'out'. */
+export function horizon(result, y) {
+	const o = outlook(result);
+	return [y, y + 1, y + 2].map((i) => ({
+		fy: label(i), short: `'${String(2028 + i).slice(2)}`, value: o.available[i], min: o.standard[i], projected: i > 2,
+		level: o.available[i] < 0 ? 'out' : o.available[i] < o.standard[i] ? 'low' : 'ok'
+	}));
+}
+/** 'ok', 'low' or 'out' at the end of year index y. */
+export const level = (result, y) => horizon(result, y)[0].level;
 
 /** What the county does with the budget adopted for year index y. */
 export function verdict(result, y) {
-	const now = level(result, y);
+	const [now, next, third] = horizon(result, y).map((w) => w.level);
 	if (now === 'out') return 'over';
-	if (y === 2) return now === 'ok' ? 'win' : 'watch';
-	if (now === 'low' || level(result, y + 1) !== 'ok') return 'negative';
-	if (y === 0 && level(result, 2) !== 'ok') return 'qualified';
-	return 'positive';
+	if (now === 'low' || next !== 'ok') return 'negative';
+	return third !== 'ok' ? 'qualified' : 'positive';
 }
 
 /** Students each fall, 2026 to 2029, on the path the player chose. */
@@ -98,15 +115,21 @@ function layoffs(y) {
 		options: ({ data, schools, state }) => {
 			const on = edit(state, (s) => { s.rif[y] = true; s.more[y] = 0; });
 			const plan = B.planLayoffs(data, on, y);
-			const max = B.maxMore(data, schools, on, y);
+			// The deepest cut also makes the plan's later layoffs now, so nothing is left for later.
+			const later = y < 1 ? data.plan.filter((l) => l.auth === 'layoff').map((l) => [l, B.planAmounts(l, on)]).filter(([, v]) => v[1] > v[0]) : [];
+			const early = edit(on, (s) => { for (const [l, v] of later) s.plan[l.id] = [v[1], v[1]]; });
+			const pulled = sum(later.map(([, v]) => v[1] - v[0]));
+			const max = B.maxMore(data, schools, early, y);
 			const top = Object.entries(plan.jobs).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([j]) => jobName(data, j)).join(', ');
 			const more = (id, v, title) => {
-				const s = edit(on, (n) => (n.more[y] = v));
+				const s = edit(id === 'max' ? early : on, (n) => (n.more[y] = v));
 				const list = B.run(data, schools, s).cuts.list.filter((c) => c.auto && c.year === YEARS[y]);
 				const n = sum(list.map((c) => c.applied)), teachers = list.find((c) => c.job === 'teachers')?.applied ?? 0;
+				const ahead = id === 'max' ? B.planLayoffs(data, s, y) : plan;
+				const extra = v + ahead.amount - plan.amount;
 				return {
-					id, title, tag: `${money(plan.amount + v)} a year`, apply: () => s,
-					text: `${plan.amount > 0.5 ? 'The plan, plus' : 'Cut'} ${money(v)} a year${plan.amount > 0.5 ? ' more' : ''}: about ${int(n)} ${plan.amount > 0.5 ? 'more ' : ''}positions, ${int(teachers)} of them teachers. That is ${id === 'max' ? 'as deep as' : 'half of what'} union contracts and staffing rules allow.`
+					id, title, tag: `${money(ahead.amount + v)} a year`, apply: () => s,
+					text: `${plan.amount > 0.5 ? 'The plan, plus' : 'Cut'} ${money(extra)} a year${plan.amount > 0.5 ? ' more' : ''}: about ${int(n + ahead.positions - plan.positions)} ${plan.amount > 0.5 ? 'more ' : ''}positions, ${int(teachers)} of them teachers. That is ${id === 'max' ? 'as deep as' : 'half of what'} union contracts and staffing rules allow.${id === 'max' && pulled > 0.5 ? ` It includes the ${money(pulled)} of layoffs the plan had set for ${fy(y + 1)}, so there will be none left to make later.` : ''}`
 				};
 			};
 			const out = [{
@@ -115,7 +138,7 @@ function layoffs(y) {
 				apply: () => edit(on, (s) => (s.rif[y] = plan.amount <= 0.5))
 			}];
 			if (plan.amount > 0.5) out.push({ id: 'plan', title: "Approve the district's plan", tag: `${money(plan.amount)} a year`, text: `About ${int(plan.positions)} positions. The largest groups: ${top}.`, apply: () => on });
-			if (max >= 20) out.push(more('half', Math.round(max / 2), 'Cut deeper'), more('max', max, 'Cut as deep as contracts allow'));
+			if (max >= 20) out.push(more('half', Math.round(B.maxMore(data, schools, on, y) / 2), 'Cut deeper'), more('max', max, 'Cut as deep as contracts allow'));
 			return out;
 		}
 	};
@@ -335,13 +358,14 @@ export function trace(data, schools, picks) {
 		const ctx = { data, schools, state, picks };
 		if (scene.skip?.(ctx)) continue;
 		const step = { scene, before: state, after: state };
+		// A question with one answer isn't a question.
+		if (scene.kind === 'choice') { step.options = scene.options(ctx); if (step.options.length < 2) continue; }
 		steps.push(step);
 		if (scene.kind === 'verdict') {
 			step.verdict = verdict(B.run(data, schools, state), scene.y);
 			if (step.verdict === 'over') break;
 		}
 		if (scene.kind !== 'choice') continue;
-		step.options = scene.options(ctx);
 		step.pick = step.options.find((o) => o.id === picks[scene.id]) ?? null;
 		if (!step.pick) break;
 		state = step.after = step.pick.apply(state);
