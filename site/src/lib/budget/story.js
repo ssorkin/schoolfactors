@@ -250,22 +250,22 @@ export const SCENES = [
 		title: 'Which days go unpaid?',
 		skip: ({ data, state }) => !B.schoolDaysLost(data, state.furlough.days[1]),
 		body: ({ data, state }) => {
-			const W = data.assumptions.teacher_work_year, P = data.assumptions.day_penalty, d = state.furlough.days[1];
+			const W = data.assumptions.teacher_work_year, P = data.assumptions.day_penalty, Q = data.assumptions.day_penalty_175, d = state.furlough.days[1];
 			return [
 				`The teachers' contract pays for ${W.paid_days} work days: 180 school days and ${W.pupil_free} without students. It also pays for ${W.paid_holidays} holidays and other days off.`,
 				`So ${d - W.pupil_free} of your ${d} unpaid days have to come from somewhere else. The district's plan doesn't say where.`,
-				`California requires 180 school days. Each day below that costs the district ${(100 * P.rate).toFixed(2)}% of its main state funding, and the law's penalty covers up to ${P.max_days} days.`
+				`California requires 180 school days. Each of the first ${P.max_days} days below that costs the district ${(100 * P.rate).toFixed(2)}% of its main state funding. Each day below 175 costs ${(100 * Q.rate).toFixed(2)}%, about twice as much.`
 			];
 		},
 		options: ({ data, schools, state }) => {
-			const W = data.assumptions.teacher_work_year, d = state.furlough.days[1], lost = B.schoolDaysLost(data, d), rest = d - W.pupil_free - lost;
+			const W = data.assumptions.teacher_work_year, d = state.furlough.days[1], lost = B.schoolDaysLost(data, d);
 			const short = edit(state, (s) => (s.furlough.school = [0, lost]));
 			const penalty = -B.run(data, schools, short).effects.find((e) => e.id === 'penalty').d[1];
 			return [
 				{ id: 'holidays', title: 'Unpaid holidays', tag: 'School year stays 180 days', text: `The other ${d - W.pupil_free} days come out of paid holidays. Students lose no school days. This is what the plan's savings assume.`, apply: () => state },
 				{
 					id: 'school', title: 'A shorter school year', tag: `${money(penalty)} a year penalty`,
-					text: `Schools close for ${lost} of the unpaid days${rest > 0 ? `, and the other ${rest} come out of paid holidays` : ''}. The state takes back ${money(penalty)} a year, ${money(penalty / lost)} a day. A day saves ${money(data.assumptions.furlough_day.value)}.`,
+					text: `Schools close for ${lost} of the unpaid days, so the school year is ${180 - lost} days. The state takes back ${money(penalty)} a year. The ${d} unpaid days save ${money(d * data.assumptions.furlough_day.value)}.`,
 					apply: () => short
 				}
 			];

@@ -70,7 +70,7 @@ test('a furloughed school day costs more than it saves', () => {
 	const r = go((s) => { s.furlough.days = [1, 5]; s.furlough.school = [1, 0]; });
 	assert.ok(r.inYear[0] < 0);
 	const ten = go((s) => { s.furlough.days = [0, 10]; s.furlough.school = [0, 10]; });
-	near(ten.effects.find((e) => e.id === 'penalty').d[1], -5 * 0.0056 * data.baseline.unrestricted.lcff[2], 0.01, 'penalty stops at five days');
+	near(ten.effects.find((e) => e.id === 'penalty').d[1], -(5 * 0.0056 + 5 * 0.01143) * data.baseline.unrestricted.lcff[2], 0.01, 'days below 175 cost about twice as much');
 });
 
 test('position cuts: seniority lowers savings, pools cap them, Title I does not count', () => {
@@ -588,5 +588,5 @@ test('the school-day penalty grows with the cost-of-living increase', () => {
 	assert.ok(at(4.58) < at(0) * 1.03, `${at(4.58)} vs ${at(0)}`);
 	assert.equal(B.schoolDaysLost(data, 2), 0);
 	assert.equal(B.schoolDaysLost(data, 5), 3);
-	assert.equal(B.schoolDaysLost(data, 10), 5);
+	assert.equal(B.schoolDaysLost(data, 10), 8);
 });

@@ -57,6 +57,9 @@ sources:
   ec46208:
     title: Education Code 46208 (180-day minimum and penalty)
     url: https://california.public.law/codes/education_code_section_46208
+  ec41420:
+    title: Education Code 41420 (175-day minimum and penalty)
+    url: https://california.public.law/codes/education_code_section_41420
   ec41329:
     title: Education Code 41329 (closure review for districts in state receivership or loans)
     url: https://california.public.law/codes/education_code_section_41329
@@ -167,6 +170,7 @@ assumptions:
   transportation: {value: 248.79, source: may, page: "9"}   # 2025-26 budget
   bsap_left: {value: 100, source: report, page: "11-12"}
   day_penalty: {rate: 0.0056, max_days: 5, source: ec46208, page: subd. (c)}
+  day_penalty_175: {rate: 0.01143, source: ec41420, page: subd. (b)}
   parcel_tax: {cents: 16, yield: 500, yes_pct: 45.68, source: measure_ee, page: web page}
   lao_cola: {value: 7.88, share_funded: 0.75, source: lao, page: "PDF p. 13"}
   teacher_work_year: {paid_days: 182, pupil_free: 2, paid_holidays: 22, source: utla, page: "36 of the PDF (Article IX, section 10.0)"}

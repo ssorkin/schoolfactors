@@ -57,8 +57,8 @@ export function checks(data) {
 		},
 		{
 			id: 'schooldays', lean: 'optimistic', title: 'Five furlough days cost no school days',
-			text: `The teachers' contract pays for ${A.teacher_work_year.paid_days} work days, and only ${A.teacher_work_year.pupil_free} of them are without students. The district hasn't said which days the furloughs would be. Past ${A.teacher_work_year.pupil_free} days, they either shorten the school year or come out of the ${A.teacher_work_year.paid_holidays} paid holidays and non-work days. A school year under 180 days costs ${(100 * A.day_penalty.rate).toFixed(2)}% of state formula funding per day, about ${money(A.day_penalty.rate * U.lcff[2])}, which is more than the ${money(A.furlough_day.value)} a furlough day saves. The switch counts every day past the first ${A.teacher_work_year.pupil_free} as a lost school day.`,
-			src: [['utla', '36 of the PDF'], ['ec46208', ''], ['slides', '21']],
+			text: `The teachers' contract pays for ${A.teacher_work_year.paid_days} work days, and only ${A.teacher_work_year.pupil_free} of them are without students. The district hasn't said which days the furloughs would be. Past ${A.teacher_work_year.pupil_free} days, they either shorten the school year or come out of the ${A.teacher_work_year.paid_holidays} paid holidays and non-work days. A school year under 180 days costs ${(100 * A.day_penalty.rate).toFixed(2)}% of state formula funding per day, about ${money(A.day_penalty.rate * U.lcff[2])}, which is more than the ${money(A.furlough_day.value)} a furlough day saves. Below 175 days the rate about doubles. The switch counts every day past the first ${A.teacher_work_year.pupil_free} as a lost school day.`,
+			src: [['utla', '36 of the PDF'], ['ec46208', ''], ['ec41420', ''], ['slides', '21']],
 			on: (s) => s.furlough.days.every((d, i) => s.furlough.school[i] >= schoolDaysLost(data, d)),
 			apply: (s, v) => (s.furlough.school = s.furlough.days.map((d) => (v ? schoolDaysLost(data, d) : 0)))
 		},
