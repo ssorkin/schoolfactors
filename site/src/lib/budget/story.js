@@ -332,21 +332,32 @@ export const SCENES = [
 		body: ({ data }) => {
 			const P = data.assumptions.parcel_tax;
 			return [
-				`A parcel tax would bring in new money, and it takes two-thirds of voters. In 2019 LAUSD asked for ${P.cents} cents per square foot of building, about ${money(P.yield)} a year. ${P.yes_pct.toFixed(1)}% voted yes.`,
-				'You choose whether to ask, and whether to count on winning.'
+				`A parcel tax would bring in new money, and it takes two-thirds of voters. In 2019 LAUSD asked for ${P.cents} cents per square foot of building, about ${money(P.yield)} a year. ${P.yes_pct.toFixed(1)}% voted yes, well short.`,
+				`This one isn't yours to decide. Put it on the ballot and you roll a ten-sided die. The tax passes only on a ${PARCEL_ROLL.need}.`
 			];
 		},
-		options: ({ data, state }) => {
-			const P = data.assumptions.parcel_tax;
+		options: ({ data, state, picks }) => {
+			const P = data.assumptions.parcel_tax, roll = picks.parcelRoll, won = roll >= PARCEL_ROLL.need;
 			return [
 				{ id: 'no', title: "Don't ask", tag: 'No change', text: 'No tax goes on the ballot.', apply: () => edit(state, (s) => (s.revenue.parcel = 0)) },
-				{ id: 'yes', title: 'Ask, and count on a yes', tag: `${money(P.yield)} a year`, text: `Two-thirds of voters approve ${P.cents} cents per square foot, starting in 2028-29.`, apply: () => edit(state, (s) => (s.revenue.parcel = P.cents)) }
+				{
+					id: 'ask', title: 'Put it on the ballot', roll: PARCEL_ROLL,
+					tag: !roll ? `1 chance in 10 of ${money(P.yield)} a year` : won ? `Passed: ${money(P.yield)} a year` : 'Failed: no change',
+					text: !roll ? `Roll the die. On a ${PARCEL_ROLL.need}, two-thirds of voters approve ${P.cents} cents per square foot, starting in 2028-29. Anything else and it fails.`
+						: won ? `You rolled a ${roll}. Two-thirds of voters approve ${P.cents} cents per square foot, starting in 2028-29.`
+							: `You rolled a ${roll}. The tax falls short of two-thirds, and nothing changes.`,
+					apply: () => edit(state, (s) => (s.revenue.parcel = won ? P.cents : 0))
+				}
 			];
 		}
 	},
 	...closures(1), adopt(1), count(1),
 	cola(2), layoffs(2), ...closures(2), adopt(2)
 ];
+
+/** The parcel tax is a die roll: ten sides, and only a ten passes. The odds are the story's
+ * own. The roll is kept in `picks.parcelRoll`, so a replay gives the same result. */
+export const PARCEL_ROLL = { sides: 10, need: 10 };
 
 /** Play the picks in order. Returns the scenes reached, each with the state before and
  * after it, up to and including the first question without an answer. A game-over verdict
@@ -382,7 +393,7 @@ export function countsOn(data, state, result) {
 	const health = data.plan.find((l) => l.id === 'health');
 	if (B.planAmounts(health, state)[1] > 0) out.push(`Unions agreeing to pay ${money(B.planAmounts(health, state)[1])} a year more for health insurance`);
 	if (Object.values(state.classSize).some((v, i) => i < 4 && v > 0)) out.push('The teachers union reopening its contract to raise class sizes');
-	if (state.revenue.parcel > 0) out.push('Two-thirds of voters approving a parcel tax');
+	if (state.revenue.parcel > 0) out.push('Two-thirds of voters approving a parcel tax, which the story treats as a 1 in 10 chance');
 	const cra = B.planAmounts(data.plan.find((l) => l.id === 'cra'), state);
 	if (cra[0] > 0) out.push(`The board voting to spend ${money(cra[0])} of one-time redevelopment money${cra[0] > data.cra_funds.on_hand + data.cra_funds.per_year ? ', more than the fund is forecast to hold' : ''}`);
 	if (state.enrollment === 'report') out.push("Enrollment matching the budget's forecast, which is higher than the district's newer one");

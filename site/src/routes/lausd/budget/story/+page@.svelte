@@ -50,12 +50,23 @@
 	const MARK = { ok: '✓', low: '!', out: '✕' };
 	const WORD = { ok: 'enough in the bank', low: 'below the legal minimum', out: 'out of money' };
 
+	let rolling = $state(0); // the face showing while the die tumbles
 	function choose(o) {
 		const id = step.scene.id;
-		if (picks[id] === o.id) return;
+		if (picks[id] === o.id || rolling) return;
+		// The die is rolled once a game. Changing an earlier answer doesn't earn another roll.
+		if (o.roll && !picks[id + 'Roll']) return throwDie(o, id);
 		// A changed answer changes what comes after it.
 		for (const sc of S.SCENES.slice(S.SCENES.indexOf(step.scene) + 1)) delete picks[sc.id];
 		picks[id] = o.id;
+	}
+	function throwDie(o, id) {
+		const face = () => 1 + Math.floor(Math.random() * o.roll.sides);
+		const land = () => { rolling = 0; picks[id + 'Roll'] = face(); choose(o); };
+		if (matchMedia('(prefers-reduced-motion: reduce)').matches) return land();
+		let n = 0;
+		rolling = face();
+		const t = setInterval(() => { if (++n >= 12) { clearInterval(t); land(); } else rolling = face(); }, 90);
 	}
 	function go(n) {
 		pos = n;
@@ -208,6 +219,7 @@
 							<b>{c.o.title}</b>
 							<span class="tag">{c.o.tag}</span>
 							<span class="text">{c.o.text}</span>
+							{#if c.o.roll}{@const face = rolling || picks[step.scene.id + 'Roll']}<span class="die" class:rolling={rolling > 0} class:won={!rolling && face >= c.o.roll.need} aria-hidden="true"><svg viewBox="0 0 48 48"><path d="M24 2 45 18 37 44H11L3 18Z" /><path class="edge" d="M24 2v12M45 18 33 22M37 44 30 33M11 44 18 33M3 18 15 22M24 14 33 22 30 33H18L15 22Z" /></svg><b>{face || '?'}</b></span>{/if}
 							<span class="ends">
 								<span class="pips" aria-label={c.years.map((w) => `${w.fy}: ${WORD[w.level]}`).join(', ')}>{#each c.years as w (w.fy)}<span class="chip {w.level}"><small>{w.short}</small>{MARK[w.level]}</span>{/each}</span>
 								<span>2029-30 ends at <b>{money(c.end)}</b></span>
@@ -249,7 +261,6 @@
 
 			{:else if ended}
 				{#if step.verdict === 'positive'}
-					<div class="confetti" aria-hidden="true">{#each CONFETTI as c}<i style="left:{c.left}%;animation-delay:{c.delay}s;background:{c.hue};--spin:{c.spin}"></i>{/each}</div>
 					<p class="stamp ok">Solvent</p>
 					<h2 tabindex="-1">The doors stay open</h2>
 					<p>Your 2029-30 budget ends with <b>{money(result.available[3])}</b> in the bank, and the county sees enough for the two years after that. The board keeps its gavel.</p>
@@ -311,6 +322,10 @@
 		{/key}
 	{/if}
 	</main>
+	<!-- Outside the scene: its entrance animation would pin a fixed layer to the scene's box. -->
+	{#if ended && step.verdict === 'positive' && pos >= 0}
+		<div class="confetti" aria-hidden="true">{#each CONFETTI as c}<i style="left:{c.left}%;animation-delay:{c.delay}s;background:{c.hue};--spin:{c.spin}"></i>{/each}</div>
+	{/if}
 
 	{#if peek}
 		<div class="veil" role="presentation" onclick={(e) => e.target === e.currentTarget && (peek = false)}>
@@ -424,6 +439,13 @@
 	.pips .chip { min-width: 1.45rem; height: 1.7rem; font-size: 0.75rem; }
 	.legend { font-size: 0.8rem; opacity: 0.9; display: flex; flex-wrap: wrap; gap: 0.3rem 0.5rem; align-items: center; max-width: none; }
 	.legend .chip { min-width: 1.2rem; height: 1.2rem; font-size: 0.7rem; }
+	.die { position: relative; align-self: center; width: 4rem; height: 4rem; display: grid; place-items: center; margin: 0.2rem 0; }
+	.die svg { position: absolute; inset: 0; fill: #2f6f9e; stroke: #173e5c; stroke-width: 1.5; stroke-linejoin: round; filter: drop-shadow(0 3px 0 rgb(0 0 0 / 0.25)); }
+	.die .edge { fill: rgb(255 255 255 / 0.14); stroke: rgb(255 255 255 / 0.45); stroke-width: 1; }
+	.die b { position: relative; color: #fff; font: 800 1.25rem Rockwell, Georgia, serif; font-variant-numeric: tabular-nums; }
+	.die.won svg { fill: #2f8f5e; stroke: #175c38; }
+	.die.rolling { animation: tumble 0.36s linear infinite; }
+	@keyframes tumble { 25% { transform: rotate(14deg) translateY(-4px); } 75% { transform: rotate(-14deg) translateY(2px); } }
 	.said { min-height: 1.6rem; font-weight: 600; color: #ffe9a8; }
 
 	.facts { list-style: none; padding: 0; margin: 1rem 0; display: grid; gap: 0.55rem; max-width: 40rem; }
@@ -456,7 +478,7 @@
 
 	.confetti { position: fixed; inset: 0; pointer-events: none; overflow: hidden; z-index: 4; }
 	.confetti i { position: absolute; top: -1rem; width: 0.55rem; height: 0.9rem; border-radius: 2px; animation: fall 3.4s linear both; }
-	@keyframes fall { to { transform: translateY(105vh) rotate(calc(var(--spin) * 720deg)); opacity: 0.9; } }
+	@keyframes fall { 80% { opacity: 0.9; } to { transform: translateY(110vh) rotate(calc(var(--spin) * 720deg)); opacity: 0; } }
 
 	.veil { position: fixed; inset: 0; z-index: 20; background: rgb(0 0 0 / 0.55); display: flex; justify-content: flex-end; }
 	.drawer { position: relative; width: min(34rem, 100%); height: 100%; overflow-y: auto; background: #fbf6e9; color: #2a2620; padding: 1.2rem 1.2rem 2rem; animation: slide 0.3s ease both; box-shadow: -8px 0 24px rgb(0 0 0 / 0.4); }
@@ -484,6 +506,7 @@
 	@media (prefers-reduced-motion: reduce) {
 		.intro, .scene, .stamp, .drawer { animation: none; }
 		.confetti { display: none; }
+		.die.rolling { animation: none; }
 		.bus, .card, .go { transition: none; }
 	}
 </style>
